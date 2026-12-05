@@ -1,0 +1,128 @@
+{
+  "rush_pause_until": null,
+  "batches": [
+    {
+      "id": "batch_1",
+      "activity": "16km River Rafting",
+      "slot_time": "11:00 AM",
+      "price": 1000,
+      "max_capacity": 13,
+      "booked_seats": 6,
+      "cutoff_minutes": 20,
+      "status": "OPEN"
+    },
+    {
+      "id": "batch_2",
+      "activity": "16km River Rafting",
+      "slot_time": "02:00 PM",
+      "price": 1000,
+      "max_capacity": 8,
+      "booked_seats": 5,
+      "cutoff_minutes": 20,
+      "status": "OPEN"
+    },
+    {
+      "id": "batch_3",
+      "activity": "Bungee Jumping",
+      "slot_time": "04:00 PM",
+      "price": 3500,
+      "max_capacity": 15,
+      "booked_seats": 5,
+      "cutoff_minutes": 30,
+      "status": "OPEN"
+    }
+  ],
+  "bookings": [
+    {
+      "id": "bkg_ac32434a",
+      "customer_name": "Rahul",
+      "batch_id": "batch_2",
+      "activity": "16km River Rafting",
+      "slot_time": "02:00 PM",
+      "people": 2,
+      "payment_status": "Cash Paid",
+      "source": "WhatsApp Voice",
+      "timestamp": "2026-12-05T09:18:25.531Z"
+    },
+    {
+      "id": "bkg_040a9e64",
+      "customer_name": "Walk-in Guest",
+      "batch_id": "batch_1",
+      "activity": "16km River Rafting",
+      "slot_time": "11:00 AM",
+      "people": 2,
+      "payment_status": "Pay at Counter",
+      "source": "WhatsApp Voice",
+      "timestamp": "2026-12-05T09:22:35.525Z"
+    },
+    {
+      "id": "bkg_0b35f914",
+      "customer_name": "Walk-in Guest",
+      "batch_id": "batch_2",
+      "activity": "16km River Rafting",
+      "slot_time": "02:00 PM",
+      "people": 1,
+      "payment_status": "Pay at Counter",
+      "source": "Auto Call",
+      "timestamp": "2026-12-05T10:12:54.061Z"
+    },
+    {
+      "id": "bkg_6d6c6eaf",
+      "customer_name": "Walk-in Guest",
+      "batch_id": "batch_3",
+      "activity": "Bungee Jumping",
+      "slot_time": "04:00 PM",
+      "people": 4,
+      "payment_status": "Pay at Counter",
+      "source": "WhatsApp Voice",
+      "timestamp": "2026-12-05T10:48:06.962Z"
+    }
+  ],
+  "escalations": [
+    {
+      "id": "esc_c617ad21",
+      "customer_name": "Walk-in Guest",
+      "message": "what is minimum age for doing buggee",
+      "reason": "Inquiry about minimum age limit for bungee jumping activity.",
+      "source": "WhatsApp Voice",
+      "status": "RESOLVED",
+      "timestamp": "2026-12-05T09:15:13.145Z"
+    },
+    {
+      "id": "esc_df2abaf0",
+      "customer_name": "Priya",
+      "message": "Can my 65yo dad with a heart condition do rafting?",
+      "reason": "Medical / Safety Eligibility",
+      "source": "WhatsApp Voice",
+      "status": "RESOLVED",
+      "timestamp": "2026-12-05T09:18:19.682Z"
+    },
+    {
+      "id": "esc_04188d59",
+      "customer_name": "Priya",
+      "message": "Can my 65yo dad with a heart condition do rafting?",
+      "reason": "Medical / Safety Eligibility",
+      "source": "WhatsApp Voice",
+      "status": "RESOLVED",
+      "timestamp": "2026-12-05T09:23:29.363Z"
+    },
+    {
+      "id": "esc_45bb2781",
+      "customer_name": "Walk-in Guest",
+      "message": "extremely important",
+      "reason": "Customer indicated an extremely important matter",
+      "source": "Auto Call",
+      "status": "RESOLVED",
+      "timestamp": "2026-12-05T09:23:55.343Z"
+    },
+    {
+      "id": "esc_ad4eabb0",
+      "customer_name": "Walk-in Guest",
+      "message": "confirm mat karo mere ko iska number do owner ka aapke",
+      "reason": "Customer requested owner's contact number.",
+      "source": "Auto Call",
+      "status": "RESOLVED",
+      "timestamp": "2026-12-05T10:49:11.206Z"
+    }
+  ]
+}

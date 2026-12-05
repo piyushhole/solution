@@ -1,0 +1,1 @@
+{"root":["./src/app.test.tsx","./src/app.tsx","./src/api.ts","./src/gemini.test.ts","./src/gemini.ts","./src/main.tsx","./src/types.ts","./src/vite-env.d.ts","./src/voice.ts","./src/components/channelspanel.tsx","./src/components/okghumodashboard.tsx","./src/components/topnav.tsx","./src/test/setup.ts"],"version":"5.9.3"}

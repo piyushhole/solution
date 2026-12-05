@@ -1,0 +1,527 @@
+{
+  "version": "1.0.0",
+  "skills": [
+    {
+      "id": "python",
+      "name": "Python",
+      "category": "programming_language",
+      "aliases": ["python", "python3", "py"]
+    },
+    {
+      "id": "javascript",
+      "name": "JavaScript",
+      "category": "programming_language",
+      "aliases": ["javascript", "js", "ecmascript"]
+    },
+    {
+      "id": "typescript",
+      "name": "TypeScript",
+      "category": "programming_language",
+      "aliases": ["typescript", "ts"]
+    },
+    {
+      "id": "java",
+      "name": "Java",
+      "category": "programming_language",
+      "aliases": ["java"]
+    },
+    {
+      "id": "c",
+      "name": "C",
+      "category": "programming_language",
+      "aliases": ["c", "c language", "c programming"]
+    },
+    {
+      "id": "cpp",
+      "name": "C++",
+      "category": "programming_language",
+      "aliases": ["c++", "cpp"]
+    },
+    {
+      "id": "csharp",
+      "name": "C#",
+      "category": "programming_language",
+      "aliases": ["c#", "csharp", "c-sharp"]
+    },
+    {
+      "id": "go",
+      "name": "Go",
+      "category": "programming_language",
+      "aliases": ["go", "golang"]
+    },
+    {
+      "id": "rust",
+      "name": "Rust",
+      "category": "programming_language",
+      "aliases": ["rust", "rustlang"]
+    },
+    {
+      "id": "ruby",
+      "name": "Ruby",
+      "category": "programming_language",
+      "aliases": ["ruby"]
+    },
+    {
+      "id": "php",
+      "name": "PHP",
+      "category": "programming_language",
+      "aliases": ["php"]
+    },
+    {
+      "id": "swift",
+      "name": "Swift",
+      "category": "programming_language",
+      "aliases": ["swift"]
+    },
+    {
+      "id": "kotlin",
+      "name": "Kotlin",
+      "category": "programming_language",
+      "aliases": ["kotlin"]
+    },
+    {
+      "id": "r",
+      "name": "R",
+      "category": "programming_language",
+      "aliases": ["r", "r language", "r programming", "rlang"]
+    },
+    {
+      "id": "sql",
+      "name": "SQL",
+      "category": "database",
+      "aliases": ["sql"]
+    },
+    {
+      "id": "html",
+      "name": "HTML",
+      "category": "frontend",
+      "aliases": ["html", "html5"]
+    },
+    {
+      "id": "css",
+      "name": "CSS",
+      "category": "frontend",
+      "aliases": ["css", "css3"]
+    },
+    {
+      "id": "bash",
+      "name": "Bash",
+      "category": "devops",
+      "aliases": ["bash", "shell scripting", "shell script", "zsh"]
+    },
+    {
+      "id": "react",
+      "name": "React",
+      "category": "frontend",
+      "aliases": ["react", "reactjs", "react.js"]
+    },
+    {
+      "id": "nextjs",
+      "name": "Next.js",
+      "category": "frontend",
+      "aliases": ["next.js", "nextjs"]
+    },
+    {
+      "id": "vuejs",
+      "name": "Vue.js",
+      "category": "frontend",
+      "aliases": ["vue", "vuejs", "vue.js"]
+    },
+    {
+      "id": "angular",
+      "name": "Angular",
+      "category": "frontend",
+      "aliases": ["angular", "angularjs"]
+    },
+    {
+      "id": "tailwind_css",
+      "name": "Tailwind CSS",
+      "category": "frontend",
+      "aliases": ["tailwind css", "tailwindcss", "tailwind"]
+    },
+    {
+      "id": "redux",
+      "name": "Redux",
+      "category": "frontend",
+      "aliases": ["redux", "redux toolkit"]
+    },
+    {
+      "id": "vite",
+      "name": "Vite",
+      "category": "frontend",
+      "aliases": ["vite", "vitejs"]
+    },
+    {
+      "id": "sass",
+      "name": "Sass",
+      "category": "frontend",
+      "aliases": ["sass", "scss"]
+    },
+    {
+      "id": "accessibility",
+      "name": "Web Accessibility",
+      "category": "frontend",
+      "aliases": ["accessibility", "a11y", "wcag"]
+    },
+    {
+      "id": "fastapi",
+      "name": "FastAPI",
+      "category": "backend",
+      "aliases": ["fastapi", "fast api"]
+    },
+    {
+      "id": "django",
+      "name": "Django",
+      "category": "backend",
+      "aliases": ["django", "django rest framework", "drf"]
+    },
+    {
+      "id": "flask",
+      "name": "Flask",
+      "category": "backend",
+      "aliases": ["flask"]
+    },
+    {
+      "id": "nodejs",
+      "name": "Node.js",
+      "category": "backend",
+      "aliases": ["node.js", "nodejs", "node js"]
+    },
+    {
+      "id": "expressjs",
+      "name": "Express.js",
+      "category": "backend",
+      "aliases": ["express.js", "expressjs", "express js"]
+    },
+    {
+      "id": "spring_boot",
+      "name": "Spring Boot",
+      "category": "backend",
+      "aliases": ["spring boot", "springboot"]
+    },
+    {
+      "id": "dotnet",
+      "name": ".NET",
+      "category": "backend",
+      "aliases": [".net", "dotnet", "asp.net", "asp.net core"]
+    },
+    {
+      "id": "graphql",
+      "name": "GraphQL",
+      "category": "backend",
+      "aliases": ["graphql"]
+    },
+    {
+      "id": "rest_api",
+      "name": "REST API",
+      "category": "backend",
+      "aliases": ["rest api", "rest apis", "restful api", "restful apis", "restful"]
+    },
+    {
+      "id": "grpc",
+      "name": "gRPC",
+      "category": "backend",
+      "aliases": ["grpc"]
+    },
+    {
+      "id": "microservices",
+      "name": "Microservices",
+      "category": "architecture",
+      "aliases": ["microservices", "microservice architecture"]
+    },
+    {
+      "id": "postgresql",
+      "name": "PostgreSQL",
+      "category": "database",
+      "aliases": ["postgresql", "postgres", "psql"]
+    },
+    {
+      "id": "mysql",
+      "name": "MySQL",
+      "category": "database",
+      "aliases": ["mysql"]
+    },
+    {
+      "id": "sqlite",
+      "name": "SQLite",
+      "category": "database",
+      "aliases": ["sqlite", "sqlite3"]
+    },
+    {
+      "id": "mongodb",
+      "name": "MongoDB",
+      "category": "database",
+      "aliases": ["mongodb", "mongo"]
+    },
+    {
+      "id": "redis",
+      "name": "Redis",
+      "category": "database",
+      "aliases": ["redis"]
+    },
+    {
+      "id": "elasticsearch",
+      "name": "Elasticsearch",
+      "category": "database",
+      "aliases": ["elasticsearch", "elastic search"]
+    },
+    {
+      "id": "dynamodb",
+      "name": "DynamoDB",
+      "category": "database",
+      "aliases": ["dynamodb"]
+    },
+    {
+      "id": "snowflake",
+      "name": "Snowflake",
+      "category": "data",
+      "aliases": ["snowflake"]
+    },
+    {
+      "id": "bigquery",
+      "name": "BigQuery",
+      "category": "data",
+      "aliases": ["bigquery"]
+    },
+    {
+      "id": "git",
+      "name": "Git",
+      "category": "devops",
+      "aliases": ["git"]
+    },
+    {
+      "id": "github",
+      "name": "GitHub",
+      "category": "devops",
+      "aliases": ["github"]
+    },
+    {
+      "id": "gitlab",
+      "name": "GitLab",
+      "category": "devops",
+      "aliases": ["gitlab"]
+    },
+    {
+      "id": "github_actions",
+      "name": "GitHub Actions",
+      "category": "devops",
+      "aliases": ["github actions"]
+    },
+    {
+      "id": "docker",
+      "name": "Docker",
+      "category": "devops",
+      "aliases": ["docker", "containerization"]
+    },
+    {
+      "id": "kubernetes",
+      "name": "Kubernetes",
+      "category": "devops",
+      "aliases": ["kubernetes", "k8s"]
+    },
+    {
+      "id": "ci_cd",
+      "name": "CI/CD",
+      "category": "devops",
+      "aliases": ["ci/cd", "ci-cd", "continuous integration", "continuous deployment"]
+    },
+    {
+      "id": "aws",
+      "name": "AWS",
+      "category": "cloud",
+      "aliases": ["aws", "amazon web services"]
+    },
+    {
+      "id": "gcp",
+      "name": "Google Cloud",
+      "category": "cloud",
+      "aliases": ["gcp", "google cloud", "google cloud platform"]
+    },
+    {
+      "id": "azure",
+      "name": "Microsoft Azure",
+      "category": "cloud",
+      "aliases": ["azure", "microsoft azure"]
+    },
+    {
+      "id": "terraform",
+      "name": "Terraform",
+      "category": "devops",
+      "aliases": ["terraform"]
+    },
+    {
+      "id": "linux",
+      "name": "Linux",
+      "category": "devops",
+      "aliases": ["linux", "ubuntu"]
+    },
+    {
+      "id": "nginx",
+      "name": "Nginx",
+      "category": "devops",
+      "aliases": ["nginx"]
+    },
+    {
+      "id": "pandas",
+      "name": "Pandas",
+      "category": "data",
+      "aliases": ["pandas"]
+    },
+    {
+      "id": "numpy",
+      "name": "NumPy",
+      "category": "data",
+      "aliases": ["numpy"]
+    },
+    {
+      "id": "scikit_learn",
+      "name": "Scikit-learn",
+      "category": "ml_ai",
+      "aliases": ["scikit-learn", "scikitlearn", "sklearn"]
+    },
+    {
+      "id": "pytorch",
+      "name": "PyTorch",
+      "category": "ml_ai",
+      "aliases": ["pytorch"]
+    },
+    {
+      "id": "tensorflow",
+      "name": "TensorFlow",
+      "category": "ml_ai",
+      "aliases": ["tensorflow"]
+    },
+    {
+      "id": "machine_learning",
+      "name": "Machine Learning",
+      "category": "ml_ai",
+      "aliases": ["machine learning", "ml"]
+    },
+    {
+      "id": "deep_learning",
+      "name": "Deep Learning",
+      "category": "ml_ai",
+      "aliases": ["deep learning"]
+    },
+    {
+      "id": "nlp",
+      "name": "Natural Language Processing",
+      "category": "ml_ai",
+      "aliases": ["nlp", "natural language processing"]
+    },
+    {
+      "id": "data_analysis",
+      "name": "Data Analysis",
+      "category": "data",
+      "aliases": ["data analysis", "data analytics"]
+    },
+    {
+      "id": "tableau",
+      "name": "Tableau",
+      "category": "data",
+      "aliases": ["tableau"]
+    },
+    {
+      "id": "power_bi",
+      "name": "Power BI",
+      "category": "data",
+      "aliases": ["power bi", "powerbi"]
+    },
+    {
+      "id": "excel",
+      "name": "Microsoft Excel",
+      "category": "data",
+      "aliases": ["excel", "microsoft excel", "ms excel"]
+    },
+    {
+      "id": "spark",
+      "name": "Apache Spark",
+      "category": "data",
+      "aliases": ["apache spark", "pyspark", "spark"]
+    },
+    {
+      "id": "etl",
+      "name": "ETL",
+      "category": "data",
+      "aliases": ["etl", "data pipelines", "data pipeline"]
+    },
+    {
+      "id": "pytest",
+      "name": "Pytest",
+      "category": "testing",
+      "aliases": ["pytest"]
+    },
+    {
+      "id": "jest",
+      "name": "Jest",
+      "category": "testing",
+      "aliases": ["jest"]
+    },
+    {
+      "id": "vitest",
+      "name": "Vitest",
+      "category": "testing",
+      "aliases": ["vitest"]
+    },
+    {
+      "id": "playwright",
+      "name": "Playwright",
+      "category": "testing",
+      "aliases": ["playwright"]
+    },
+    {
+      "id": "cypress",
+      "name": "Cypress",
+      "category": "testing",
+      "aliases": ["cypress"]
+    },
+    {
+      "id": "selenium",
+      "name": "Selenium",
+      "category": "testing",
+      "aliases": ["selenium"]
+    },
+    {
+      "id": "unit_testing",
+      "name": "Unit Testing",
+      "category": "testing",
+      "aliases": ["unit testing", "unit tests"]
+    },
+    {
+      "id": "tdd",
+      "name": "Test-Driven Development",
+      "category": "testing",
+      "aliases": ["tdd", "test-driven development", "test driven development"]
+    },
+    {
+      "id": "agile",
+      "name": "Agile",
+      "category": "engineering_practices",
+      "aliases": ["agile", "scrum", "kanban"]
+    },
+    {
+      "id": "system_design",
+      "name": "System Design",
+      "category": "architecture",
+      "aliases": ["system design"]
+    },
+    {
+      "id": "oop",
+      "name": "Object-Oriented Programming",
+      "category": "engineering_practices",
+      "aliases": ["oop", "object-oriented programming", "object oriented programming"]
+    },
+    {
+      "id": "dsa",
+      "name": "Data Structures & Algorithms",
+      "category": "engineering_practices",
+      "aliases": ["dsa", "data structures and algorithms", "data structures", "algorithms"]
+    },
+    {
+      "id": "security",
+      "name": "Application Security",
+      "category": "security",
+      "aliases": ["owasp", "application security", "appsec"]
+    }
+  ]
+}

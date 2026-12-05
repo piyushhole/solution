@@ -1,0 +1,10 @@
+[project]
+name = "hiretrack-ai-backend"
+version = "0.1.0"
+description = "HireTrack AI deterministic skill matching backend"
+requires-python = ">=3.11"
+
+[tool.pytest.ini_options]
+pythonpath = ["."]
+testpaths = ["tests"]
+addopts = "-v"

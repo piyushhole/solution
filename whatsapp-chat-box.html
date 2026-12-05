@@ -1,0 +1,445 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>WhatsApp Chat Box</title>
+  <style>
+    * {
+      box-sizing: border-box;
+      margin: 0;
+      padding: 0;
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+    }
+
+    body {
+      background: #f0f2f5;
+      min-height: 100vh;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      padding: 20px;
+      color: #111b21;
+    }
+
+    /* Demo Setup Card */
+    .setup-card {
+      background: #ffffff;
+      width: 100%;
+      max-width: 440px;
+      padding: 24px;
+      border-radius: 16px;
+      box-shadow: 0 8px 24px rgba(0, 0, 0, 0.08);
+    }
+
+    .setup-card h1 {
+      font-size: 20px;
+      color: #075e54;
+      margin-bottom: 6px;
+    }
+
+    .setup-card p {
+      font-size: 13px;
+      color: #54656f;
+      margin-bottom: 18px;
+      line-height: 1.4;
+    }
+
+    .field {
+      margin-bottom: 14px;
+    }
+
+    .field label {
+      display: block;
+      font-size: 12px;
+      font-weight: 600;
+      color: #3b4a54;
+      margin-bottom: 6px;
+    }
+
+    .field input, .field select {
+      width: 100%;
+      padding: 10px 12px;
+      border: 1px solid #d1d7db;
+      border-radius: 8px;
+      font-size: 14px;
+      outline: none;
+    }
+
+    .field input:focus, .field select:focus {
+      border-color: #25d366;
+    }
+
+    .url-preview {
+      background: #f0f2f5;
+      padding: 8px 10px;
+      border-radius: 6px;
+      font-size: 12px;
+      color: #075e54;
+      word-break: break-all;
+      margin-top: 6px;
+    }
+
+    .warning {
+      font-size: 12px;
+      color: #b45309;
+      background: #fef3c7;
+      padding: 8px 10px;
+      border-radius: 6px;
+      margin-top: 8px;
+    }
+
+    /* Floating WhatsApp Button */
+    .wa-launcher {
+      position: fixed;
+      bottom: 24px;
+      right: 24px;
+      width: 60px;
+      height: 60px;
+      border-radius: 50%;
+      background: #25d366;
+      color: #ffffff;
+      border: none;
+      cursor: pointer;
+      box-shadow: 0 6px 18px rgba(37, 211, 102, 0.45);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      transition: transform 0.2s ease;
+      z-index: 9999;
+    }
+
+    .wa-launcher:hover {
+      transform: scale(1.07);
+    }
+
+    /* Floating Chat Box */
+    .wa-box {
+      position: fixed;
+      bottom: 96px;
+      right: 24px;
+      width: 350px;
+      max-width: calc(100vw - 32px);
+      background: #efeae2;
+      border-radius: 16px;
+      overflow: hidden;
+      box-shadow: 0 12px 32px rgba(0, 0, 0, 0.18);
+      display: flex;
+      flex-direction: column;
+      z-index: 9998;
+      transition: opacity 0.2s ease, transform 0.2s ease;
+    }
+
+    .wa-box.hidden {
+      opacity: 0;
+      pointer-events: none;
+      transform: translateY(14px);
+    }
+
+    .wa-header {
+      background: #075e54;
+      color: #ffffff;
+      padding: 14px 16px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+    }
+
+    .wa-profile {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+    }
+
+    .wa-avatar {
+      width: 38px;
+      height: 38px;
+      border-radius: 50%;
+      background: #25d366;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      font-weight: 700;
+      font-size: 16px;
+    }
+
+    .wa-name {
+      font-size: 15px;
+      font-weight: 600;
+    }
+
+    .wa-status {
+      font-size: 11px;
+      color: #d9fdd3;
+    }
+
+    .wa-close {
+      background: none;
+      border: none;
+      color: #ffffff;
+      font-size: 22px;
+      cursor: pointer;
+      line-height: 1;
+    }
+
+    .wa-messages {
+      padding: 16px;
+      height: 250px;
+      overflow-y: auto;
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+      background-image: radial-gradient(#d5cfc7 1px, transparent 1px);
+      background-size: 16px 16px;
+    }
+
+    .msg {
+      max-width: 82%;
+      padding: 8px 12px;
+      border-radius: 10px;
+      font-size: 13.5px;
+      line-height: 1.4;
+      position: relative;
+      word-wrap: break-word;
+    }
+
+    .msg.incoming {
+      background: #ffffff;
+      align-self: flex-start;
+      border-top-left-radius: 2px;
+      box-shadow: 0 1px 2px rgba(0, 0, 0, 0.08);
+    }
+
+    .msg.outgoing {
+      background: #d9fdd3;
+      align-self: flex-end;
+      border-top-right-radius: 2px;
+      box-shadow: 0 1px 2px rgba(0, 0, 0, 0.08);
+    }
+
+    .msg-time {
+      display: block;
+      font-size: 10px;
+      color: #667781;
+      text-align: right;
+      margin-top: 4px;
+    }
+
+    .quick-replies {
+      display: flex;
+      gap: 6px;
+      padding: 8px 12px;
+      overflow-x: auto;
+      background: #f7f5f2;
+      border-top: 1px solid #e2ddd5;
+    }
+
+    .chip {
+      background: #ffffff;
+      border: 1px solid #25d366;
+      color: #075e54;
+      font-size: 12px;
+      padding: 5px 10px;
+      border-radius: 16px;
+      cursor: pointer;
+      white-space: nowrap;
+    }
+
+    .chip:hover {
+      background: #d9fdd3;
+    }
+
+    .wa-footer {
+      background: #f0f2f5;
+      padding: 10px;
+      display: flex;
+      gap: 8px;
+      align-items: center;
+    }
+
+    .wa-footer input {
+      flex: 1;
+      border: none;
+      background: #ffffff;
+      padding: 10px 14px;
+      border-radius: 20px;
+      font-size: 13.5px;
+      outline: none;
+    }
+
+    .wa-send {
+      width: 40px;
+      height: 40px;
+      border-radius: 50%;
+      background: #00a884;
+      color: #ffffff;
+      border: none;
+      cursor: pointer;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+    }
+
+    .wa-send:hover {
+      background: #008f6f;
+    }
+  </style>
+</head>
+<body>
+
+  <!-- Settings Panel to Test Your Number in Chrome -->
+  <div class="setup-card">
+    <h1>WhatsApp Chat Box</h1>
+    <p>Enter your WhatsApp number with country code (no <strong>+</strong> or spaces), then use the floating green chat box in the bottom-right corner.</p>
+
+    <div class="field">
+      <label for="phoneInput">WhatsApp Number (Country Code + Number)</label>
+      <input type="text" id="phoneInput" value="919876543210" placeholder="e.g. 919876543210" />
+      <div class="warning" id="demoWarning">Replace 919876543210 with your real WhatsApp number to avoid "number not found".</div>
+    </div>
+
+    <div class="field">
+      <label for="bizNameInput">Display Name</label>
+      <input type="text" id="bizNameInput" value="Support Team" />
+    </div>
+
+    <div class="field">
+      <label for="modeSelect">Open Mode in Chrome</label>
+      <select id="modeSelect">
+        <option value="web">WhatsApp Web (Open directly in Chrome tab)</option>
+        <option value="wame">Universal Link (wa.me)</option>
+      </select>
+      <div class="url-preview" id="urlPreview"></div>
+    </div>
+  </div>
+
+  <!-- Floating Chat Box -->
+  <div class="wa-box" id="waBox">
+    <div class="wa-header">
+      <div class="wa-profile">
+        <div class="wa-avatar" id="avatarLetter">S</div>
+        <div>
+          <div class="wa-name" id="headerName">Support Team</div>
+          <div class="wa-status">Online • Replies instantly</div>
+        </div>
+      </div>
+      <button class="wa-close" id="closeBtn" title="Close">&times;</button>
+    </div>
+
+    <div class="wa-messages" id="messagesArea">
+      <div class="msg incoming">
+        Hi there! 👋 How can we help you today?
+        <span class="msg-time">Just now</span>
+      </div>
+    </div>
+
+    <div class="quick-replies">
+      <button class="chip" data-text="Hi! I have a question.">I have a question</button>
+      <button class="chip" data-text="Can I get pricing details?">Pricing details</button>
+      <button class="chip" data-text="I need technical support.">Support</button>
+    </div>
+
+    <form class="wa-footer" id="chatForm">
+      <input type="text" id="msgInput" placeholder="Type a message..." autocomplete="off" />
+      <button type="submit" class="wa-send" title="Send to WhatsApp">
+        <svg width="18" height="18" viewBox="0 0 24 24" fill="currentColor">
+          <path d="M2.01 21L23 12 2.01 3 2 10l15 2-15 2z"/>
+        </svg>
+      </button>
+    </form>
+  </div>
+
+  <!-- Floating Launcher Button -->
+  <button class="wa-launcher" id="launcherBtn" title="Open WhatsApp Chat">
+    <svg width="30" height="30" viewBox="0 0 24 24" fill="currentColor">
+      <path d="M12.031 6.172c-3.181 0-5.767 2.586-5.768 5.766-.001 1.298.38 2.27 1.019 3.287l-.582 2.128 2.182-.573c.978.58 1.911.928 3.145.929 3.178 0 5.767-2.587 5.768-5.766.001-3.187-2.575-5.77-5.764-5.771zm3.392 8.244c-.144.405-.837.774-1.17.824-.299.045-.677.063-1.092-.069-.252-.08-.575-.187-.988-.365-1.739-.751-2.874-2.502-2.961-2.617-.087-.116-.708-.94-.708-1.793s.448-1.273.607-1.446c.159-.173.346-.217.462-.217l.332.006c.106.005.249-.04.39.298.144.347.491 1.2.534 1.287.043.087.072.188.014.304-.058.116-.087.188-.173.289l-.26.304c-.087.086-.177.18-.076.354.101.174.449.741.964 1.201.662.591 1.221.774 1.394.86s.274.072.376-.043c.101-.116.433-.506.549-.68.116-.173.231-.145.39-.087s1.011.477 1.184.564.289.13.332.202c.045.072.045.419-.1.824z"/>
+    </svg>
+  </button>
+
+  <script>
+    const phoneInput = document.getElementById("phoneInput");
+    const bizNameInput = document.getElementById("bizNameInput");
+    const modeSelect = document.getElementById("modeSelect");
+    const urlPreview = document.getElementById("urlPreview");
+    const demoWarning = document.getElementById("demoWarning");
+
+    const waBox = document.getElementById("waBox");
+    const launcherBtn = document.getElementById("launcherBtn");
+    const closeBtn = document.getElementById("closeBtn");
+    const headerName = document.getElementById("headerName");
+    const avatarLetter = document.getElementById("avatarLetter");
+    const messagesArea = document.getElementById("messagesArea");
+    const chatForm = document.getElementById("chatForm");
+    const msgInput = document.getElementById("msgInput");
+
+    // Strip all non-digits and leading zeros so WhatsApp never fails on formatting
+    function sanitizePhone(raw) {
+      return raw.replace(/\D/g, "").replace(/^0+/, "");
+    }
+
+    function buildWhatsAppUrl(text) {
+      const cleanPhone = sanitizePhone(phoneInput.value);
+      const encodedText = encodeURIComponent(text || "Hello!");
+      if (modeSelect.value === "web") {
+        return `https://web.whatsapp.com/send?phone=${cleanPhone}&text=${encodedText}`;
+      }
+      return `https://wa.me/${cleanPhone}?text=${encodedText}`;
+    }
+
+    function updatePreview() {
+      const cleanPhone = sanitizePhone(phoneInput.value);
+      demoWarning.style.display = (cleanPhone === "919876543210" || cleanPhone.length < 10) ? "block" : "none";
+      urlPreview.textContent = "Target URL: " + buildWhatsAppUrl("Hello!");
+
+      const name = bizNameInput.value.trim() || "Support Team";
+      headerName.textContent = name;
+      avatarLetter.textContent = name.charAt(0).toUpperCase();
+    }
+
+    function sendMessage(text) {
+      const trimmed = text.trim();
+      if (!trimmed) return;
+
+      const cleanPhone = sanitizePhone(phoneInput.value);
+      if (cleanPhone.length < 10) {
+        alert("Please enter a valid WhatsApp number with country code (at least 10 digits).");
+        phoneInput.focus();
+        return;
+      }
+
+      // Render bubble in chat box
+      const bubble = document.createElement("div");
+      bubble.className = "msg outgoing";
+      const now = new Date().toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" });
+      bubble.innerHTML = `${trimmed.replace(/</g, "&lt;")} <span class="msg-time">${now} ✓✓</span>`;
+      messagesArea.appendChild(bubble);
+      messagesArea.scrollTop = messagesArea.scrollHeight;
+
+      // Open WhatsApp in a new Chrome tab
+      const targetUrl = buildWhatsAppUrl(trimmed);
+      window.open(targetUrl, "_blank", "noopener,noreferrer");
+    }
+
+    phoneInput.addEventListener("input", updatePreview);
+    bizNameInput.addEventListener("input", updatePreview);
+    modeSelect.addEventListener("change", updatePreview);
+
+    launcherBtn.addEventListener("click", () => waBox.classList.toggle("hidden"));
+    closeBtn.addEventListener("click", () => waBox.classList.add("hidden"));
+
+    chatForm.addEventListener("submit", (e) => {
+      e.preventDefault();
+      sendMessage(msgInput.value);
+      msgInput.value = "";
+    });
+
+    document.querySelectorAll(".chip").forEach((chip) => {
+      chip.addEventListener("click", () => {
+        sendMessage(chip.dataset.text);
+      });
+    });
+
+    updatePreview();
+  </script>
+</body>
+</html>

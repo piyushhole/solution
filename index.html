@@ -1,0 +1,24 @@
+<!DOCTYPE html>
+<script src="https://cdn.tailwindcss.com"></script>
+
+<nav class="m-4 flex items-center justify-between rounded-lg bg-pink-600 px-6 py-4 text-white">
+    <a href="#" class="text-xl font-bold">🍵 Chai Co.</a>
+    <div class="flex items-center gap-6 text-sm">
+        <a href="#">Home</a>
+        <a href="#">Menu</a>
+        <a href="#">Contact</a>
+    </div>
+</nav>
+
+<div class="m-4 grid h-64 grid-cols-4 gap-3">
+    <aside class="col-span-1 rounded-lg bg-slate-800 p-4 text-white">Sidebar · col-span-1</aside>
+    <main class="col-span-3 rounded-lg bg-sky-100 p-4 text-slate-700">
+        <p class="mb-4">Main area · col-span-3</p>
+
+        <button class="relative flex h-12 w-12 items-center justify-center rounded-full bg-white text-xl shadow">
+            🔔
+            <span
+                class="absolute -right-1 -top-1 flex h-5 w-5 items-center justify-center rounded-full bg-red-500 text-xs font-bold text-white">3</span>
+        </button>
+    </main>
+</div>
