@@ -1,7 +1,6 @@
 import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import App from "./App";
-import { GEMINI_API_KEY_STORAGE_KEY } from "./gemini";
 import type { EnqoraState } from "./types";
 
 function makeSeedState(): EnqoraState {
@@ -45,16 +44,17 @@ function makeSeedState(): EnqoraState {
   };
 }
 
-describe("ENQORA Frontend UI (Step 3 Voice + Gemini)", () => {
+describe("ENQORA Frontend UI (Server-Side AI)", () => {
   let mockState: EnqoraState;
-  let geminiReplyPayload: Record<string, unknown>;
+  let aiReplyPayload: Record<string, unknown>;
+  let aiReady = true;
 
   beforeEach(() => {
     mockState = makeSeedState();
-    window.localStorage.clear();
+    aiReady = true;
     Element.prototype.scrollIntoView = vi.fn();
 
-    geminiReplyPayload = {
+    aiReplyPayload = {
       intent: "booking",
       reply: "Booked 2 seats for Vikram on the 2 PM rafting batch!",
       booking: {
@@ -73,19 +73,14 @@ describe("ENQORA Frontend UI (Step 3 Voice + Gemini)", () => {
         const method = init?.method || "GET";
         const body = init?.body ? JSON.parse(String(init.body)) : null;
 
-        if (url.includes("generativelanguage.googleapis.com")) {
-          return new Response(
-            JSON.stringify({
-              candidates: [
-                {
-                  content: {
-                    parts: [{ text: JSON.stringify(geminiReplyPayload) }],
-                  },
-                },
-              ],
-            }),
-            { status: 200 }
-          );
+        if (url.endsWith("/api/health") && method === "GET") {
+          return new Response(JSON.stringify({ ok: true, ai_ready: aiReady }), {
+            status: 200,
+          });
+        }
+
+        if (url.endsWith("/api/ai/process") && method === "POST") {
+          return new Response(JSON.stringify(aiReplyPayload), { status: 200 });
         }
 
         if (url.endsWith("/api/state") && method === "GET") {
@@ -170,25 +165,15 @@ describe("ENQORA Frontend UI (Step 3 Voice + Gemini)", () => {
     );
   });
 
-  it("manages Gemini API Key in localStorage and shows AI Ready badge", async () => {
+  it("shows AI Ready from backend /api/health with zero API key prompt or modal", async () => {
     render(<App />);
-    await screen.findByText("Synced with OkGhumo");
-
-    expect(screen.getByText("Add API Key")).toBeInTheDocument();
-
-    fireEvent.click(screen.getByRole("button", { name: /Gemini API Key/i }));
-    const input = await screen.findByLabelText(/Google AI Studio Key/i);
-    fireEvent.change(input, { target: { value: "AIza-test-demo-key" } });
-    fireEvent.click(screen.getByRole("button", { name: /Save Key/i }));
-
+    expect(await screen.findByText("Synced with OkGhumo")).toBeInTheDocument();
     expect(await screen.findByText("AI Ready")).toBeInTheDocument();
-    expect(window.localStorage.getItem(GEMINI_API_KEY_STORAGE_KEY)).toBe(
-      "AIza-test-demo-key"
-    );
+    expect(screen.queryByText(/Gemini API Key/i)).not.toBeInTheDocument();
+    expect(screen.queryByText(/Add API Key/i)).not.toBeInTheDocument();
   });
 
-  it("processes WhatsApp text with Gemini 2.5 Flash to auto-log booking", async () => {
-    window.localStorage.setItem(GEMINI_API_KEY_STORAGE_KEY, "AIza-test-demo-key");
+  it("processes WhatsApp text via backend /api/ai/process to auto-log booking", async () => {
     render(<App />);
     await screen.findByText("Synced with OkGhumo");
 
@@ -205,9 +190,8 @@ describe("ENQORA Frontend UI (Step 3 Voice + Gemini)", () => {
     ).toBeInTheDocument();
   });
 
-  it("raises Red Safety Escalation when Gemini returns escalation intent", async () => {
-    window.localStorage.setItem(GEMINI_API_KEY_STORAGE_KEY, "AIza-test-demo-key");
-    geminiReplyPayload = {
+  it("raises Red Safety Escalation when backend AI returns escalation intent", async () => {
+    aiReplyPayload = {
       intent: "escalation",
       reply: "Our camp manager will call you directly to check medical safety.",
       escalation: {
@@ -246,9 +230,8 @@ describe("ENQORA Frontend UI (Step 3 Voice + Gemini)", () => {
     });
   });
 
-  it("handles Auto-Call transcript + Gemini reply and End Call", async () => {
-    window.localStorage.setItem(GEMINI_API_KEY_STORAGE_KEY, "AIza-test-demo-key");
-    geminiReplyPayload = {
+  it("handles Auto-Call transcript via backend AI and End Call", async () => {
+    aiReplyPayload = {
       intent: "inquiry",
       reply: "Yes! 11 AM rafting has 6 seats left at ₹1,000 per person.",
     };

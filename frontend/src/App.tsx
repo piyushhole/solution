@@ -5,7 +5,9 @@ import {
   ApiError,
   createBooking,
   createEscalation,
+  fetchHealth,
   fetchState,
+  processWithAi,
   resetDemo,
   resolveEscalation,
   toggleRushPause,
@@ -14,11 +16,6 @@ import {
 import { ChannelsPanel } from "./components/ChannelsPanel";
 import { OkGhumoDashboard } from "./components/OkGhumoDashboard";
 import { TopNav } from "./components/TopNav";
-import {
-  analyzeWithGemini,
-  getStoredGeminiKey,
-  setStoredGeminiKey,
-} from "./gemini";
 import type {
   Batch,
   CallTranscriptEntry,
@@ -61,8 +58,7 @@ export function App() {
   const [messages, setMessages] = useState<ChatMessage[]>(getInitialMessages);
   const [transcript, setTranscript] = useState<CallTranscriptEntry[]>([]);
   const [toasts, setToasts] = useState<ToastNotice[]>([]);
-  const [geminiKey, setGeminiKey] = useState<string>(() => getStoredGeminiKey());
-  const [isKeyModalOpen, setIsKeyModalOpen] = useState(false);
+  const [aiReady, setAiReady] = useState(false);
 
   const pushToast = useCallback((type: ToastNotice["type"], message: string) => {
     const id = `${Date.now()}-${Math.random().toString(36).slice(2, 6)}`;
@@ -114,8 +110,12 @@ export function App() {
 
   const loadState = useCallback(async (): Promise<EnqoraState | null> => {
     try {
-      const next = await fetchState();
+      const [next, health] = await Promise.all([
+        fetchState(),
+        fetchHealth().catch(() => ({ ok: false, ai_ready: false })),
+      ]);
       setState(next);
+      setAiReady(Boolean(health.ai_ready));
       setIsSyncError(false);
       return next;
     } catch {
@@ -170,16 +170,6 @@ export function App() {
     },
     [appendMessage, pushToast]
   );
-
-  function handleSaveApiKey(nextKey: string) {
-    const trimmed = nextKey.trim();
-    setStoredGeminiKey(trimmed);
-    setGeminiKey(trimmed);
-    pushToast(
-      trimmed ? "success" : "info",
-      trimmed ? "Gemini API Key saved locally." : "Gemini API Key cleared."
-    );
-  }
 
   async function handleToggleRushPause() {
     setIsBusy(true);
@@ -247,27 +237,11 @@ export function App() {
 
     logIncoming();
 
-    const activeKey = geminiKey.trim();
-    if (!activeKey) {
-      const msg = "Please add your Gemini API Key in the top bar first.";
-      pushToast("error", msg);
-      logReply(msg, "error");
-      setIsKeyModalOpen(true);
-      return { reply: msg, variant: "error" };
-    }
-
     setIsBusy(true);
     try {
-      const latestState = (await loadState()) ?? state;
-      if (!latestState) {
-        throw new Error("Backend state is unavailable.");
-      }
-
-      const decision = await analyzeWithGemini({
-        apiKey: activeKey,
-        userText,
+      const decision = await processWithAi({
+        text: userText,
         source,
-        liveState: latestState,
       });
 
       if (decision.intent === "booking") {
@@ -458,12 +432,7 @@ export function App() {
         countdownText={countdownText}
         isSyncError={isSyncError}
         isBusy={isBusy}
-        hasApiKey={Boolean(geminiKey.trim())}
-        storedApiKey={geminiKey}
-        isKeyModalOpen={isKeyModalOpen}
-        onOpenKeyModal={() => setIsKeyModalOpen(true)}
-        onCloseKeyModal={() => setIsKeyModalOpen(false)}
-        onSaveApiKey={handleSaveApiKey}
+        aiReady={aiReady}
         onToggleRushPause={handleToggleRushPause}
         onResetDemo={handleResetDemo}
       />

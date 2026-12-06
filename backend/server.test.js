@@ -405,4 +405,108 @@ describe("ENQORA Mock OkGhumo Backend", () => {
     const body = await apiMissingRes.json();
     assert.equal(body.error, "Endpoint not found.");
   });
+
+  it("exposes GET /api/health and POST /api/ai/process using server GEMINI_API_KEY and fallback models", async () => {
+    const originalFetch = globalThis.fetch;
+    const originalKey = process.env.GEMINI_API_KEY;
+
+    try {
+      delete process.env.GEMINI_API_KEY;
+      const healthOff = await originalFetch(`${baseUrl}/api/health`);
+      assert.equal(healthOff.status, 200);
+      assert.deepEqual(await healthOff.json(), { ok: true, ai_ready: false });
+
+      const unconfigured = await originalFetch(`${baseUrl}/api/ai/process`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          text: "Book 2 seats 2pm rafting",
+          source: "WhatsApp Voice",
+        }),
+      });
+      assert.equal(unconfigured.status, 503);
+
+      process.env.GEMINI_API_KEY = "server-secret-key";
+      const healthOn = await originalFetch(`${baseUrl}/api/health`);
+      assert.equal(healthOn.status, 200);
+      assert.deepEqual(await healthOn.json(), { ok: true, ai_ready: true });
+
+      const triedModels = [];
+      globalThis.fetch = async (url, options) => {
+        const target = String(url);
+        if (target.includes("generativelanguage.googleapis.com")) {
+          triedModels.push(target);
+          if (triedModels.length === 1) {
+            return new Response(
+              JSON.stringify({ error: { message: "Overloaded" } }),
+              { status: 503 }
+            );
+          }
+          if (triedModels.length === 2) {
+            return new Response(
+              JSON.stringify({ error: { message: "Rate limit" } }),
+              { status: 429 }
+            );
+          }
+          if (triedModels.length === 3) {
+            return new Response(
+              JSON.stringify({ error: { message: "High demand" } }),
+              { status: 500 }
+            );
+          }
+          return new Response(
+            JSON.stringify({
+              candidates: [
+                {
+                  content: {
+                    parts: [
+                      {
+                        text: JSON.stringify({
+                          intent: "booking",
+                          reply: "Booked 2 seats for Neha in 2 PM Rafting!",
+                          booking: {
+                            customer_name: "Neha",
+                            batch_id: "batch_2",
+                            people: 2,
+                            payment_status: "Cash Paid",
+                          },
+                        }),
+                      },
+                    ],
+                  },
+                },
+              ],
+            }),
+            { status: 200 }
+          );
+        }
+        return originalFetch(url, options);
+      };
+
+      const aiRes = await originalFetch(`${baseUrl}/api/ai/process`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          text: "Book 2 seats for Neha 2 PM rafting cash paid",
+          source: "WhatsApp Voice",
+        }),
+      });
+      assert.equal(aiRes.status, 200);
+      const decision = await aiRes.json();
+      assert.equal(decision.intent, "booking");
+      assert.equal(decision.booking.customer_name, "Neha");
+      assert.equal(triedModels.length, 4);
+      assert.match(triedModels[0], /gemini-3\.5-flash-lite/);
+      assert.match(triedModels[1], /gemini-3\.8-flash/);
+      assert.match(triedModels[2], /gemini-3\.1-flash-lite/);
+      assert.match(triedModels[3], /gemini-4-hydrogen/);
+    } finally {
+      globalThis.fetch = originalFetch;
+      if (originalKey === undefined) {
+        delete process.env.GEMINI_API_KEY;
+      } else {
+        process.env.GEMINI_API_KEY = originalKey;
+      }
+    }
+  });
 });

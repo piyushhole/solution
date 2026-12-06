@@ -16,8 +16,8 @@
       "activity": "16km River Rafting",
       "slot_time": "02:00 PM",
       "price": 1000,
-      "max_capacity": 8,
-      "booked_seats": 5,
+      "max_capacity": 11,
+      "booked_seats": 9,
       "cutoff_minutes": 20,
       "status": "OPEN"
     },
@@ -27,7 +27,7 @@
       "slot_time": "04:00 PM",
       "price": 3500,
       "max_capacity": 15,
-      "booked_seats": 5,
+      "booked_seats": 8,
       "cutoff_minutes": 30,
       "status": "OPEN"
     }
@@ -76,6 +76,39 @@
       "payment_status": "Pay at Counter",
       "source": "WhatsApp Voice",
       "timestamp": "2026-12-05T10:48:06.962Z"
+    },
+    {
+      "id": "bkg_83c11658",
+      "customer_name": "Walk-in Guest",
+      "batch_id": "batch_3",
+      "activity": "Bungee Jumping",
+      "slot_time": "04:00 PM",
+      "people": 2,
+      "payment_status": "Pay at Counter",
+      "source": "WhatsApp Voice",
+      "timestamp": "2026-12-05T13:17:42.756Z"
+    },
+    {
+      "id": "bkg_9f9c5432",
+      "customer_name": "Walk-in Guest",
+      "batch_id": "batch_2",
+      "activity": "16km River Rafting",
+      "slot_time": "02:00 PM",
+      "people": 4,
+      "payment_status": "Pay at Counter",
+      "source": "WhatsApp Voice",
+      "timestamp": "2026-12-05T13:19:06.450Z"
+    },
+    {
+      "id": "bkg_8ac5b5bc",
+      "customer_name": "Walk-in Guest",
+      "batch_id": "batch_3",
+      "activity": "Bungee Jumping",
+      "slot_time": "04:00 PM",
+      "people": 1,
+      "payment_status": "Pay at Counter",
+      "source": "WhatsApp Voice",
+      "timestamp": "2026-12-05T13:35:49.150Z"
     }
   ],
   "escalations": [

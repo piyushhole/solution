@@ -13,6 +13,7 @@ const GEMINI_FALLBACK_MODELS = [
   "gemini-3.5-flash-lite",
   "gemini-3.8-flash",
   "gemini-3.1-flash-lite",
+  "gemini-4-hydrogen",
 ];
 
 const ENQORA_SYSTEM_PROMPT = `You are ENQORA, the friendly offline booking & safety assistant for OkGhumo adventure operators in Rishikesh (River Rafting & Bungee Jumping).
@@ -274,7 +275,7 @@ function createEscalationRecord(dataPath, { customer_name, message, reason, sour
 /**
  * Calls Gemini with ordered fallback models, retrying on 503, 429, or high demand errors.
  */
-async function callGeminiWithFallback({ apiKey, userText, sender, liveState }) {
+async function callGeminiWithFallback({ apiKey, userText, channel, sender, liveState }) {
   const inventorySummary = {
     rush_pause_active: liveState.rush_pause_active,
     rush_pause_until: liveState.rush_pause_until,
@@ -291,7 +292,7 @@ async function callGeminiWithFallback({ apiKey, userText, sender, liveState }) {
     })),
   };
 
-  const promptText = `Channel: WhatsApp
+  const promptText = `Channel: ${channel || "WhatsApp"}
 Sender: ${sender || "Unknown"}
 Live OkGhumo Inventory State:
 ${JSON.stringify(inventorySummary, null, 2)}
@@ -398,10 +399,61 @@ function createApp(dataPath = DEFAULT_DATA_PATH) {
     return next(err);
   });
 
+  // 0. GET /api/health (Server + AI readiness check without exposing secrets)
+  app.get("/api/health", (req, res) => {
+    const aiReady = Boolean(
+      process.env.GEMINI_API_KEY && process.env.GEMINI_API_KEY.trim()
+    );
+    res.json({ ok: true, ai_ready: aiReady });
+  });
+
   // 1. GET /api/state
   app.get("/api/state", (req, res) => {
     const data = readData(dataPath);
     res.json(formatState(data));
+  });
+
+  // 1b. POST /api/ai/process (Server-side Gemini processing for browser voice/chat)
+  app.post("/api/ai/process", async (req, res) => {
+    const { text, source } = req.body || {};
+
+    if (!isNonEmptyString(text)) {
+      return res.status(400).json({ error: "text is required." });
+    }
+
+    const resolvedSource = source === undefined ? "WhatsApp Voice" : source;
+    if (!ALLOWED_SOURCES.includes(resolvedSource)) {
+      return res.status(400).json({
+        error: `source must be one of: ${ALLOWED_SOURCES.join(", ")}.`,
+      });
+    }
+
+    const apiKey = process.env.GEMINI_API_KEY ? process.env.GEMINI_API_KEY.trim() : "";
+    if (!apiKey) {
+      return res.status(503).json({
+        error: "Server AI is not configured (missing GEMINI_API_KEY).",
+      });
+    }
+
+    try {
+      const liveState = formatState(readData(dataPath));
+      const decision = await callGeminiWithFallback({
+        apiKey,
+        userText: text.trim(),
+        channel: resolvedSource,
+        sender: resolvedSource,
+        liveState,
+      });
+      return res.json(decision);
+    } catch (err) {
+      console.error("POST /api/ai/process error:", err);
+      return res.status(502).json({
+        error:
+          err instanceof Error
+            ? err.message
+            : "AI service failed to process the request.",
+      });
+    }
   });
 
   // 2. POST /api/bookings

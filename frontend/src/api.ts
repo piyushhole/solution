@@ -4,6 +4,7 @@ import type {
   ChannelSource,
   EnqoraState,
   Escalation,
+  GeminiDecision,
 } from "./types";
 
 const DEV_HOST =
@@ -61,6 +62,20 @@ async function request<T>(path: string, options?: RequestInit): Promise<T> {
 
 export function fetchState(): Promise<EnqoraState> {
   return request<EnqoraState>("/api/state");
+}
+
+export function fetchHealth(): Promise<{ ok: boolean; ai_ready: boolean }> {
+  return request<{ ok: boolean; ai_ready: boolean }>("/api/health");
+}
+
+export function processWithAi(payload: {
+  text: string;
+  source: ChannelSource;
+}): Promise<GeminiDecision> {
+  return request<GeminiDecision>("/api/ai/process", {
+    method: "POST",
+    body: JSON.stringify(payload),
+  });
 }
 
 export function createBooking(payload: {
