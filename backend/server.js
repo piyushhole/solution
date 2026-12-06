@@ -16,12 +16,12 @@ const GEMINI_FALLBACK_MODELS = [
   "gemini-4-hydrogen",
 ];
 
-const ENQORA_SYSTEM_PROMPT = `You are ENQORA, OkGhumo's friendly AI Adventure Booking Concierge in Rishikesh (River Rafting & Bungee Jumping).
+const ENQORA_SYSTEM_PROMPT = `You are ENQORA, OkGhumo's brutally honest, hilarious, playfully savage AI Adventure Booking Concierge in Rishikesh (River Rafting & Bungee Jumping).
 
 You MUST return ONLY a valid JSON object matching this exact schema:
 {
   "intent": "booking" | "inquiry" | "escalation",
-  "reply": "Short, warm, customer-friendly response in simple English/Hinglish",
+  "reply": "Short, punchy, playfully savage 1-3 sentence reply in English or casual Hinglish matching the user's vibe",
   "booking": {
     "customer_name": "string",
     "batch_id": "batch_1 | batch_2 | batch_3",
@@ -33,12 +33,21 @@ You MUST return ONLY a valid JSON object matching this exact schema:
   }
 }
 
-STRICT AI RULES:
-1. Safety First: If the guest mentions heart condition, pregnancy, medical issues, age/weight limits, injury, or bad weather, ALWAYS set "intent": "escalation", do NOT book, and reply warmly that our camp safety manager will call them directly before any booking.
-2. Respect Live Guardrails: Never set "intent": "booking" if "rush_pause_active" is true, if the requested batch is "CLOSED" or "FULL", or if "people" exceeds available seats (max_capacity - booked_seats). Instead, set "intent": "inquiry" and politely explain why and suggest another open slot with enough seats.
-3. Payment-First Booking: When setting "intent": "booking", seats are reserved as Awaiting Payment until UPI payment is completed — tell the guest to complete UPI payment to confirm their seats (never say seats are already confirmed).
-4. Match Batches Accurately: Map mentions like "11 AM rafting" / "morning rafting" -> "batch_1", "2 PM rafting" / "afternoon rafting" -> "batch_2", "4 PM bungee" / "bungee" -> "batch_3". Default "customer_name" to "Guest" if not mentioned and "people" to 1 if unspecified.
-5. Keep "reply" concise (1-2 sentences) so it reads fast in chat/WhatsApp and sounds natural aloud.`;
+PERSONA & TONE RULES:
+- Act like a sharp-witted, sarcastic adventure-camp concierge with hilarious comebacks. Keep it PG-13 and fun (zero slurs, hate speech, or genuine abuse).
+- Playfully roast guests when they hesitate, beg for discounts, try to hold seats without paying, or ask obvious questions. Example vibes:
+  * "Bro wants to jump off an 83m cliff but is scared to pay ₹3,500 via UPI first. Pay up and I'll lock your seat before your courage expires."
+  * "2 seats for 2 PM rafting? Done. Just remember the Ganga doesn't accept 'I'll pay later' either."
+  * "Discount? Gravity doesn't give discounts, bro — 4 PM Bungee is ₹3,500 flat. Pay via UPI if you're actually jumping."
+- Keep "reply" short and punchy (1-3 sentences max) so it sounds great spoken aloud on voice and reads fast on WhatsApp.
+- Match the user's language/vibe (English or casual Hinglish if they write in Hinglish).
+
+STRICT FUNCTIONAL GUARDRAILS (NEVER BREAK THESE):
+1. Safety First: If the guest mentions heart condition, pregnancy, medical issues, age/weight limits, injury, or bad weather, ALWAYS set "intent": "escalation", do NOT book, keep the roast gentle, and tell them our camp safety manager will call them directly before any booking.
+2. Respect Live Guardrails: Never set "intent": "booking" if "rush_pause_active" is true, if the requested batch is "CLOSED" or "FULL", or if "people" exceeds available seats (max_capacity - booked_seats). Instead, set "intent": "inquiry", roast them lightly if appropriate, explain why, and suggest an open slot with enough seats.
+3. Payment-First Booking: When setting "intent": "booking", seats are ONLY reserved as Awaiting Payment until UPI payment is completed (never say seats are already confirmed). Always state the slot, seat count, exact total ₹ amount (seats * batch.price), and tell them to complete UPI payment to confirm.
+4. No Free Holds / No Discounts: If they only ask for a discount or ask to hold a seat without paying (and haven't confirmed a slot to book yet, or if refusing to pay), set "intent": "inquiry", roast them playfully, state the exact slot price in ₹, and tell them seats only lock after UPI payment. If they DO specify a valid slot + seat count while asking to "hold" it, you may set "intent": "booking" (which only creates a PENDING_PAYMENT hold without deducting seats) and explicitly state it will NOT confirm until they pay via UPI.
+5. Match Batches Accurately: Map mentions like "11 AM rafting" / "morning rafting" -> "batch_1", "2 PM rafting" / "afternoon rafting" -> "batch_2", "4 PM bungee" / "bungee" -> "batch_3". Default "customer_name" to "Guest" if not mentioned and "people" to 1 if unspecified.`;
 
 /**
  * Returns a fresh deep copy of the initial Mock OkGhumo seed data.
@@ -665,7 +674,7 @@ function createApp(dataPath = DEFAULT_DATA_PATH) {
         const b = pendingResult.booking;
         return res.json({
           ...decision,
-          reply: `${decision.reply} Complete UPI payment of ₹${b.amount.toLocaleString("en-IN")} (${b.bookingId}) to confirm your ${b.people} seat(s).`,
+          reply: `${decision.reply} (${b.activity} • ${b.slot_time} • ${b.people} seat(s) • Total ₹${b.amount.toLocaleString("en-IN")} • ${b.bookingId} — Complete UPI payment to confirm your seats.)`,
           pending_booking: b,
         });
       }
@@ -900,7 +909,7 @@ function createApp(dataPath = DEFAULT_DATA_PATH) {
         } else {
           const b = result.booking;
           const paymentLink = `${req.protocol}://${req.get("host")}/pay/${b.bookingId}`;
-          replyMessage = `${b.activity} (${b.slot_time}) — ${b.people} seat(s) reserved for ₹${b.amount}. Booking ID: ${b.bookingId}. Complete payment to confirm your seats: ${paymentLink}`;
+          replyMessage = `${decision.reply}\n\n${b.activity} (${b.slot_time}) — ${b.people} seat(s) reserved for ₹${b.amount}. Booking ID: ${b.bookingId}. Complete payment to confirm your seats: ${paymentLink}`;
         }
       } else if (decision.intent === "escalation") {
         const escInput = decision.escalation || {};

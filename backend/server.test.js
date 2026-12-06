@@ -566,4 +566,117 @@ describe("ENQORA Mock OkGhumo Backend", () => {
       }
     }
   });
+
+  it("handles normal booking, discount roast, and hold-without-paying inputs with valid JSON and zero unpaid seat deduction", async () => {
+    const originalFetch = globalThis.fetch;
+    const originalKey = process.env.GEMINI_API_KEY;
+    process.env.GEMINI_API_KEY = "test-gemini-key";
+
+    let capturedSystemPrompt = "";
+    globalThis.fetch = async (url, options) => {
+      const target = String(url);
+      if (target.includes("generativelanguage.googleapis.com")) {
+        const reqBody = JSON.parse(String(options.body));
+        capturedSystemPrompt = reqBody.systemInstruction.parts[0].text;
+        const userMsg = reqBody.contents[0].parts[0].text;
+
+        let decision;
+        if (userMsg.includes("discount")) {
+          decision = {
+            intent: "inquiry",
+            reply:
+              "Gravity doesn't give discounts, bro — 4 PM Bungee is ₹3,500 flat. Pay via UPI if you're actually jumping.",
+          };
+        } else if (userMsg.includes("without paying")) {
+          decision = {
+            intent: "inquiry",
+            reply:
+              "The Ganga doesn't accept 'I'll pay later', chief. 11 AM Rafting is ₹1,000/seat — pay via UPI and your seats lock immediately.",
+          };
+        } else {
+          decision = {
+            intent: "booking",
+            reply:
+              "2 seats for 2 PM rafting? Done. Just remember the river doesn't accept 'I'll pay later' either.",
+            booking: {
+              customer_name: "Rohan",
+              batch_id: "batch_2",
+              people: 2,
+            },
+          };
+        }
+
+        return new Response(
+          JSON.stringify({
+            candidates: [
+              { content: { parts: [{ text: JSON.stringify(decision) }] } },
+            ],
+          }),
+          { status: 200 }
+        );
+      }
+      return originalFetch(url, options);
+    };
+
+    try {
+      // 1. Normal booking
+      const bookRes = await originalFetch(`${baseUrl}/api/ai/process`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          text: "Book 2 seats for 2 PM rafting for Rohan",
+          source: "WhatsApp Voice",
+        }),
+      });
+      assert.equal(bookRes.status, 200);
+      const bookBody = await bookRes.json();
+      assert.equal(bookBody.intent, "booking");
+      assert.match(bookBody.reply, /16km River Rafting/);
+      assert.match(bookBody.reply, /02:00 PM/);
+      assert.match(bookBody.reply, /₹2,000/);
+      assert.equal(bookBody.pending_booking.status, "PENDING_PAYMENT");
+      assert.match(capturedSystemPrompt, /playfully savage/i);
+
+      // 2. Discount request
+      const discountRes = await originalFetch(`${baseUrl}/api/ai/process`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          text: "Bhai 4 PM bungee pe discount milega kya?",
+          source: "WhatsApp Voice",
+        }),
+      });
+      assert.equal(discountRes.status, 200);
+      const discountBody = await discountRes.json();
+      assert.equal(discountBody.intent, "inquiry");
+      assert.match(discountBody.reply, /₹3,500/);
+
+      // 3. Hold without paying
+      const holdRes = await originalFetch(`${baseUrl}/api/ai/process`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          text: "Hold 2 seats for 11 AM rafting without paying",
+          source: "Auto Call",
+        }),
+      });
+      assert.equal(holdRes.status, 200);
+      const holdBody = await holdRes.json();
+      assert.equal(holdBody.intent, "inquiry");
+      assert.match(holdBody.reply, /UPI/);
+
+      // Confirm zero unpaid seats were deducted across all 3 requests
+      const saved = JSON.parse(fs.readFileSync(dataPath, "utf8"));
+      assert.equal(saved.batches[0].booked_seats, 4);
+      assert.equal(saved.batches[1].booked_seats, 2);
+      assert.equal(saved.batches[2].booked_seats, 1);
+    } finally {
+      globalThis.fetch = originalFetch;
+      if (originalKey === undefined) {
+        delete process.env.GEMINI_API_KEY;
+      } else {
+        process.env.GEMINI_API_KEY = originalKey;
+      }
+    }
+  });
 });
