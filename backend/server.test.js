@@ -274,10 +274,8 @@ describe("ENQORA Mock OkGhumo Backend", () => {
       assert.equal(res.status, 200);
       assert.match(res.headers.get("content-type") || "", /text\/xml/i);
       const xml = await res.text();
-      assert.match(
-        xml,
-        /<Response><Message>Confirmed 2 seats for Aman in 2 PM Rafting &amp; Snacks!<\/Message><\/Response>/
-      );
+      assert.match(xml, /16km River Rafting \(02:00 PM\) — 2 seat\(s\) reserved for ₹2000/);
+      assert.match(xml, /Complete payment to confirm your seats: http:\/\/127\.0\.0\.1:\d+\/pay\/ENQ-\d{4}/);
 
       assert.equal(geminiModelsTried.length, 3);
       assert.match(geminiModelsTried[0], /gemini-3\.5-flash-lite/);
@@ -288,7 +286,11 @@ describe("ENQORA Mock OkGhumo Backend", () => {
       assert.equal(saved.bookings.length, 1);
       assert.equal(saved.bookings[0].customer_name, "Aman");
       assert.equal(saved.bookings[0].source, "WhatsApp");
-      assert.equal(saved.batches[1].booked_seats, 4);
+      assert.equal(saved.bookings[0].status, "PENDING_PAYMENT");
+      assert.equal(saved.bookings[0].amount, 2000);
+      assert.ok(saved.bookings[0].expiresAt);
+      // Seats MUST NOT be deducted before payment completes
+      assert.equal(saved.batches[1].booked_seats, 2);
     } finally {
       globalThis.fetch = originalFetch;
       if (originalKey === undefined) {
@@ -400,6 +402,10 @@ describe("ENQORA Mock OkGhumo Backend", () => {
     const html = await homeRes.text();
     assert.match(html, /ENQORA/i);
 
+    const payRouteRes = await fetch(`${baseUrl}/pay/ENQ-1234`);
+    assert.equal(payRouteRes.status, 200);
+    assert.match(payRouteRes.headers.get("content-type") || "", /text\/html/i);
+
     const apiMissingRes = await fetch(`${baseUrl}/api/does-not-exist`);
     assert.equal(apiMissingRes.status, 404);
     const body = await apiMissingRes.json();
@@ -495,11 +501,62 @@ describe("ENQORA Mock OkGhumo Backend", () => {
       const decision = await aiRes.json();
       assert.equal(decision.intent, "booking");
       assert.equal(decision.booking.customer_name, "Neha");
+      assert.ok(decision.pending_booking);
+      assert.equal(decision.pending_booking.status, "PENDING_PAYMENT");
+      assert.equal(decision.pending_booking.amount, 2000);
+      assert.match(decision.pending_booking.bookingId, /^ENQ-\d{4}$/);
       assert.equal(triedModels.length, 4);
       assert.match(triedModels[0], /gemini-3\.5-flash-lite/);
       assert.match(triedModels[1], /gemini-3\.8-flash/);
       assert.match(triedModels[2], /gemini-3\.1-flash-lite/);
       assert.match(triedModels[3], /gemini-4-hydrogen/);
+
+      // Unpaid booking MUST NOT reduce available seats
+      let saved = JSON.parse(fs.readFileSync(dataPath, "utf8"));
+      assert.equal(saved.batches[1].booked_seats, 2);
+
+      // Pay booking -> confirms, records UTR + PAID (UPI), and deducts seats
+      const bookingId = decision.pending_booking.bookingId;
+      const payRes = await originalFetch(`${baseUrl}/api/bookings/${bookingId}/pay`, {
+        method: "POST",
+      });
+      assert.equal(payRes.status, 200);
+      const payBody = await payRes.json();
+      assert.equal(payBody.booking.status, "CONFIRMED");
+      assert.equal(payBody.booking.paymentStatus, "PAID (UPI)");
+      assert.match(payBody.booking.utr, /^UTR\d+/);
+      assert.equal(payBody.batch.booked_seats, 4);
+      assert.equal(payBody.already_confirmed, false);
+
+      // Idempotent double-pay MUST NOT deduct seats twice
+      const doublePayRes = await originalFetch(`${baseUrl}/api/bookings/${bookingId}/pay`, {
+        method: "POST",
+      });
+      assert.equal(doublePayRes.status, 200);
+      const doublePayBody = await doublePayRes.json();
+      assert.equal(doublePayBody.already_confirmed, true);
+      assert.equal(doublePayBody.batch.booked_seats, 4);
+
+      // Create another pending booking and cancel it without affecting seat counts
+      const aiRes2 = await originalFetch(`${baseUrl}/api/ai/process`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          text: "Book 1 seat for Neha 2 PM rafting",
+          source: "WhatsApp Voice",
+        }),
+      });
+      const decision2 = await aiRes2.json();
+      const cancelRes = await originalFetch(
+        `${baseUrl}/api/bookings/${decision2.pending_booking.bookingId}/cancel`,
+        { method: "POST" }
+      );
+      assert.equal(cancelRes.status, 200);
+      const cancelBody = await cancelRes.json();
+      assert.equal(cancelBody.booking.status, "CANCELLED");
+
+      saved = JSON.parse(fs.readFileSync(dataPath, "utf8"));
+      assert.equal(saved.batches[1].booked_seats, 4);
     } finally {
       globalThis.fetch = originalFetch;
       if (originalKey === undefined) {

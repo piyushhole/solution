@@ -16,17 +16,16 @@ const GEMINI_FALLBACK_MODELS = [
   "gemini-4-hydrogen",
 ];
 
-const ENQORA_SYSTEM_PROMPT = `You are ENQORA, the friendly offline booking & safety assistant for OkGhumo adventure operators in Rishikesh (River Rafting & Bungee Jumping).
+const ENQORA_SYSTEM_PROMPT = `You are ENQORA, OkGhumo's friendly AI Adventure Booking Concierge in Rishikesh (River Rafting & Bungee Jumping).
 
 You MUST return ONLY a valid JSON object matching this exact schema:
 {
   "intent": "booking" | "inquiry" | "escalation",
-  "reply": "Short, natural, friendly response in simple English/Hinglish",
+  "reply": "Short, warm, customer-friendly response in simple English/Hinglish",
   "booking": {
     "customer_name": "string",
     "batch_id": "batch_1 | batch_2 | batch_3",
-    "people": 2,
-    "payment_status": "Cash Paid | Pay at Counter"
+    "people": 2
   },
   "escalation": {
     "customer_name": "string",
@@ -35,10 +34,11 @@ You MUST return ONLY a valid JSON object matching this exact schema:
 }
 
 STRICT AI RULES:
-1. Safety First: If the user mentions heart condition, pregnancy, medical issues, age/weight limits, injury, or bad weather, ALWAYS set "intent": "escalation", do NOT book, and reply that the camp manager will call them directly.
-2. Respect Live Guardrails: Never confirm a booking if "rush_pause_active" is true, if the requested batch is "CLOSED" or "FULL", or if "people" exceeds available seats (max_capacity - booked_seats). Instead, set "intent": "inquiry" and politely explain why and suggest another open batch with enough seats.
-3. Match Batches Accurately: Map mentions like "11 AM rafting" / "morning rafting" -> "batch_1", "2 PM rafting" / "afternoon rafting" -> "batch_2", "4 PM bungee" / "bungee" -> "batch_3". Default "customer_name" to "Walk-in Guest" if not mentioned, "people" to 1 if unspecified, and "payment_status" to "Cash Paid" if cash/paid is mentioned else "Pay at Counter".
-4. Keep "reply" concise (1-2 sentences) so it reads clearly on WhatsApp.`;
+1. Safety First: If the guest mentions heart condition, pregnancy, medical issues, age/weight limits, injury, or bad weather, ALWAYS set "intent": "escalation", do NOT book, and reply warmly that our camp safety manager will call them directly before any booking.
+2. Respect Live Guardrails: Never set "intent": "booking" if "rush_pause_active" is true, if the requested batch is "CLOSED" or "FULL", or if "people" exceeds available seats (max_capacity - booked_seats). Instead, set "intent": "inquiry" and politely explain why and suggest another open slot with enough seats.
+3. Payment-First Booking: When setting "intent": "booking", seats are reserved as Awaiting Payment until UPI payment is completed — tell the guest to complete UPI payment to confirm their seats (never say seats are already confirmed).
+4. Match Batches Accurately: Map mentions like "11 AM rafting" / "morning rafting" -> "batch_1", "2 PM rafting" / "afternoon rafting" -> "batch_2", "4 PM bungee" / "bungee" -> "batch_3". Default "customer_name" to "Guest" if not mentioned and "people" to 1 if unspecified.
+5. Keep "reply" concise (1-2 sentences) so it reads fast in chat/WhatsApp and sounds natural aloud.`;
 
 /**
  * Returns a fresh deep copy of the initial Mock OkGhumo seed data.
@@ -149,8 +149,217 @@ function shouldRetryGemini(status, errorMessage) {
   );
 }
 
+function generateUniqueBookingId(existingBookings) {
+  const used = new Set(
+    existingBookings.map((b) => b.bookingId || b.id).filter(Boolean)
+  );
+  for (let i = 0; i < 20; i += 1) {
+    const candidate = `ENQ-${crypto.randomInt(1000, 10000)}`;
+    if (!used.has(candidate)) {
+      return candidate;
+    }
+  }
+  return `ENQ-${Date.now().toString().slice(-6)}`;
+}
+
 /**
- * Shared booking + guardrail executor used by both POST /api/bookings and POST /whatsapp.
+ * Validates booking guardrails and returns { ok: true, data, batch } or { ok: false, status, error }.
+ */
+function validateBookingGuardrails(data, { batch_id, people }) {
+  if (isRushPauseActive(data.rush_pause_until)) {
+    return {
+      ok: false,
+      status: 400,
+      error: `Bookings are currently paused due to Rush Mode until ${data.rush_pause_until}.`,
+    };
+  }
+
+  const batch = data.batches.find((b) => b.id === batch_id);
+  if (!batch) {
+    return { ok: false, status: 404, error: `Batch '${batch_id}' not found.` };
+  }
+
+  if (batch.status === "CLOSED" || batch.status === "FULL") {
+    return {
+      ok: false,
+      status: 400,
+      error: `Batch '${batch.id}' (${batch.activity} at ${batch.slot_time}) is currently ${batch.status}.`,
+    };
+  }
+
+  if (batch.booked_seats + people > batch.max_capacity) {
+    const remaining = Math.max(0, batch.max_capacity - batch.booked_seats);
+    return {
+      ok: false,
+      status: 400,
+      error: `Not enough seats available in '${batch.id}'. Requested ${people}, only ${remaining} remaining.`,
+    };
+  }
+
+  return { ok: true, batch };
+}
+
+/**
+ * Payment-first booking creation: validates availability, computes amount = people * batch.price,
+ * and saves a PENDING_PAYMENT booking WITHOUT deducting seats from batch.booked_seats.
+ */
+function createPendingBookingRecord(dataPath, { customer_name, batch_id, people, source }) {
+  if (!isNonEmptyString(customer_name)) {
+    return { ok: false, status: 400, error: "customer_name is required." };
+  }
+  if (!isNonEmptyString(batch_id)) {
+    return { ok: false, status: 400, error: "batch_id is required." };
+  }
+  if (!Number.isInteger(people) || people <= 0) {
+    return { ok: false, status: 400, error: "people must be a positive integer." };
+  }
+  const resolvedSource = source === undefined ? "WhatsApp Voice" : source;
+  if (!ALLOWED_SOURCES.includes(resolvedSource)) {
+    return {
+      ok: false,
+      status: 400,
+      error: `source must be one of: ${ALLOWED_SOURCES.join(", ")}.`,
+    };
+  }
+
+  const data = readData(dataPath);
+  const check = validateBookingGuardrails(data, { batch_id, people });
+  if (!check.ok) {
+    return check;
+  }
+
+  const { batch } = check;
+  const bookingId = generateUniqueBookingId(data.bookings);
+  const now = Date.now();
+  const amount = people * batch.price;
+
+  const booking = {
+    id: bookingId,
+    bookingId,
+    customer_name: customer_name.trim(),
+    batch_id: batch.id,
+    activity: batch.activity,
+    slot_time: batch.slot_time,
+    people,
+    price_per_seat: batch.price,
+    amount,
+    status: "PENDING_PAYMENT",
+    paymentStatus: "AWAITING_PAYMENT",
+    payment_status: "AWAITING_PAYMENT",
+    utr: null,
+    source: resolvedSource,
+    timestamp: new Date(now).toISOString(),
+    expiresAt: new Date(now + 10 * 60 * 1000).toISOString(),
+  };
+
+  data.bookings.push(booking);
+  writeData(data, dataPath);
+
+  return { ok: true, status: 201, booking, batch };
+}
+
+/**
+ * Idempotent payment confirmation: marks PENDING_PAYMENT -> CONFIRMED, sets PAID (UPI) + UTR,
+ * and ONLY THEN deducts seats from live batch inventory.
+ */
+function payBookingRecord(dataPath, bookingId) {
+  const data = readData(dataPath);
+  const booking = data.bookings.find(
+    (b) => b.bookingId === bookingId || b.id === bookingId
+  );
+
+  if (!booking) {
+    return { ok: false, status: 404, error: `Booking '${bookingId}' not found.` };
+  }
+
+  // Idempotent: double-clicking Pay never deducts seats twice
+  if (booking.status === "CONFIRMED") {
+    const batch = data.batches.find((b) => b.id === booking.batch_id) || null;
+    return { ok: true, status: 200, booking, batch, already_confirmed: true };
+  }
+
+  if (booking.status === "CANCELLED") {
+    return {
+      ok: false,
+      status: 400,
+      error: "This booking has been cancelled and cannot be paid.",
+    };
+  }
+
+  if (booking.expiresAt && new Date(booking.expiresAt).getTime() < Date.now()) {
+    booking.status = "EXPIRED";
+    booking.paymentStatus = "EXPIRED";
+    booking.payment_status = "EXPIRED";
+    writeData(data, dataPath);
+    return {
+      ok: false,
+      status: 400,
+      error: "This payment link has expired. Please start a new booking.",
+    };
+  }
+
+  const check = validateBookingGuardrails(data, {
+    batch_id: booking.batch_id,
+    people: booking.people,
+  });
+  if (!check.ok) {
+    return check;
+  }
+
+  const { batch } = check;
+  batch.booked_seats += booking.people;
+  if (batch.booked_seats === batch.max_capacity) {
+    batch.status = "FULL";
+  }
+
+  booking.status = "CONFIRMED";
+  booking.paymentStatus = "PAID (UPI)";
+  booking.payment_status = "PAID (UPI)";
+  booking.utr =
+    booking.utr ||
+    `UTR${Date.now().toString().slice(-6)}${crypto.randomInt(1000, 10000)}`;
+  booking.paidAt = new Date().toISOString();
+
+  writeData(data, dataPath);
+  return { ok: true, status: 200, booking, batch, already_confirmed: false };
+}
+
+/**
+ * Cancels an unpaid pending booking without affecting seat counts.
+ */
+function cancelBookingRecord(dataPath, bookingId) {
+  const data = readData(dataPath);
+  const booking = data.bookings.find(
+    (b) => b.bookingId === bookingId || b.id === bookingId
+  );
+
+  if (!booking) {
+    return { ok: false, status: 404, error: `Booking '${bookingId}' not found.` };
+  }
+
+  if (booking.status === "CONFIRMED") {
+    return {
+      ok: false,
+      status: 400,
+      error: "Confirmed bookings cannot be cancelled here.",
+    };
+  }
+
+  if (booking.status === "CANCELLED") {
+    return { ok: true, status: 200, booking };
+  }
+
+  booking.status = "CANCELLED";
+  booking.paymentStatus = "CANCELLED";
+  booking.payment_status = "CANCELLED";
+  booking.cancelledAt = new Date().toISOString();
+
+  writeData(data, dataPath);
+  return { ok: true, status: 200, booking };
+}
+
+/**
+ * Shared direct booking + guardrail executor used by POST /api/bookings.
  */
 function createBookingRecord(dataPath, { customer_name, batch_id, people, payment_status, source }) {
   if (!isNonEmptyString(customer_name)) {
@@ -175,39 +384,12 @@ function createBookingRecord(dataPath, { customer_name, batch_id, people, paymen
   }
 
   const data = readData(dataPath);
-
-  // Guardrail 1: Rush Pause
-  if (isRushPauseActive(data.rush_pause_until)) {
-    return {
-      ok: false,
-      status: 400,
-      error: `Bookings are currently paused due to Rush Mode until ${data.rush_pause_until}.`,
-    };
+  const check = validateBookingGuardrails(data, { batch_id, people });
+  if (!check.ok) {
+    return check;
   }
 
-  const batch = data.batches.find((b) => b.id === batch_id);
-  if (!batch) {
-    return { ok: false, status: 404, error: `Batch '${batch_id}' not found.` };
-  }
-
-  // Guardrail 2: Cutoff / Closed Status
-  if (batch.status === "CLOSED" || batch.status === "FULL") {
-    return {
-      ok: false,
-      status: 400,
-      error: `Batch '${batch.id}' (${batch.activity} at ${batch.slot_time}) is currently ${batch.status}.`,
-    };
-  }
-
-  // Guardrail 3: Max Capacity (never allow overbooking)
-  if (batch.booked_seats + people > batch.max_capacity) {
-    const remaining = Math.max(0, batch.max_capacity - batch.booked_seats);
-    return {
-      ok: false,
-      status: 400,
-      error: `Not enough seats available in '${batch.id}'. Requested ${people}, only ${remaining} remaining.`,
-    };
-  }
+  const { batch } = check;
 
   // Apply booking
   batch.booked_seats += people;
@@ -215,14 +397,23 @@ function createBookingRecord(dataPath, { customer_name, batch_id, people, paymen
     batch.status = "FULL";
   }
 
+  const bookingId = generateUniqueBookingId(data.bookings);
+  const resolvedPaymentStatus = payment_status ? payment_status.trim() : "PENDING";
+
   const booking = {
-    id: `bkg_${crypto.randomUUID().slice(0, 8)}`,
+    id: bookingId,
+    bookingId,
     customer_name: customer_name.trim(),
     batch_id: batch.id,
     activity: batch.activity,
     slot_time: batch.slot_time,
     people,
-    payment_status: payment_status ? payment_status.trim() : "PENDING",
+    price_per_seat: batch.price,
+    amount: people * batch.price,
+    status: "CONFIRMED",
+    paymentStatus: resolvedPaymentStatus,
+    payment_status: resolvedPaymentStatus,
+    utr: null,
     source: resolvedSource,
     timestamp: new Date().toISOString(),
   };
@@ -387,6 +578,7 @@ function createApp(dataPath = DEFAULT_DATA_PATH) {
   ensureDataFile(dataPath);
 
   const app = express();
+  app.set("trust proxy", 1);
   app.use(cors());
   app.use(express.json());
   app.use(express.urlencoded({ extended: false }));
@@ -444,6 +636,40 @@ function createApp(dataPath = DEFAULT_DATA_PATH) {
         sender: resolvedSource,
         liveState,
       });
+
+      if (decision.intent === "booking") {
+        const bookingInput = decision.booking || {};
+        const peopleNum = Number(bookingInput.people);
+        const people =
+          Number.isInteger(peopleNum) && peopleNum > 0 ? peopleNum : 1;
+        const customerName = isNonEmptyString(bookingInput.customer_name)
+          ? bookingInput.customer_name.trim()
+          : "Guest";
+
+        const pendingResult = createPendingBookingRecord(dataPath, {
+          customer_name: customerName,
+          batch_id: bookingInput.batch_id,
+          people,
+          source: resolvedSource,
+        });
+
+        if (!pendingResult.ok) {
+          return res.json({
+            ...decision,
+            intent: "inquiry",
+            reply: pendingResult.error,
+            pending_booking: null,
+          });
+        }
+
+        const b = pendingResult.booking;
+        return res.json({
+          ...decision,
+          reply: `${decision.reply} Complete UPI payment of ₹${b.amount.toLocaleString("en-IN")} (${b.bookingId}) to confirm your ${b.people} seat(s).`,
+          pending_booking: b,
+        });
+      }
+
       return res.json(decision);
     } catch (err) {
       console.error("POST /api/ai/process error:", err);
@@ -463,6 +689,40 @@ function createApp(dataPath = DEFAULT_DATA_PATH) {
       return res.status(result.status).json({ error: result.error });
     }
     return res.status(201).json({ booking: result.booking, batch: result.batch });
+  });
+
+  // 2b. GET /api/bookings/:bookingId (Lookup booking for /pay/:bookingId checkout route)
+  app.get("/api/bookings/:bookingId", (req, res) => {
+    const data = readData(dataPath);
+    const booking = data.bookings.find(
+      (b) => b.bookingId === req.params.bookingId || b.id === req.params.bookingId
+    );
+    if (!booking) {
+      return res.status(404).json({ error: `Booking '${req.params.bookingId}' not found.` });
+    }
+    return res.json(booking);
+  });
+
+  // 2c. POST /api/bookings/:bookingId/pay (Confirm payment & deduct seats idempotently)
+  app.post("/api/bookings/:bookingId/pay", (req, res) => {
+    const result = payBookingRecord(dataPath, req.params.bookingId);
+    if (!result.ok) {
+      return res.status(result.status).json({ error: result.error });
+    }
+    return res.status(200).json({
+      booking: result.booking,
+      batch: result.batch,
+      already_confirmed: result.already_confirmed,
+    });
+  });
+
+  // 2d. POST /api/bookings/:bookingId/cancel (Cancel unpaid pending booking without deducting seats)
+  app.post("/api/bookings/:bookingId/cancel", (req, res) => {
+    const result = cancelBookingRecord(dataPath, req.params.bookingId);
+    if (!result.ok) {
+      return res.status(result.status).json({ error: result.error });
+    }
+    return res.status(200).json({ booking: result.booking });
   });
 
   // 3. POST /api/escalations
@@ -626,21 +886,21 @@ function createApp(dataPath = DEFAULT_DATA_PATH) {
           Number.isInteger(peopleNum) && peopleNum > 0 ? peopleNum : 1;
         const customerName = isNonEmptyString(bookingInput.customer_name)
           ? bookingInput.customer_name.trim()
-          : "Walk-in Guest";
-        const paymentStatus = isNonEmptyString(bookingInput.payment_status)
-          ? bookingInput.payment_status.trim()
-          : "Pay at Counter";
+          : "Guest";
 
-        const result = createBookingRecord(dataPath, {
+        const result = createPendingBookingRecord(dataPath, {
           customer_name: customerName,
           batch_id: bookingInput.batch_id,
           people,
-          payment_status: paymentStatus,
           source: "WhatsApp",
         });
 
         if (!result.ok) {
           replyMessage = result.error;
+        } else {
+          const b = result.booking;
+          const paymentLink = `${req.protocol}://${req.get("host")}/pay/${b.bookingId}`;
+          replyMessage = `${b.activity} (${b.slot_time}) — ${b.people} seat(s) reserved for ₹${b.amount}. Booking ID: ${b.bookingId}. Complete payment to confirm your seats: ${paymentLink}`;
         }
       } else if (decision.intent === "escalation") {
         const escInput = decision.escalation || {};

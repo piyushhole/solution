@@ -1,7 +1,7 @@
-import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import App from "./App";
-import type { EnqoraState } from "./types";
+import type { Booking, EnqoraState } from "./types";
 
 function makeSeedState(): EnqoraState {
   return {
@@ -44,26 +44,13 @@ function makeSeedState(): EnqoraState {
   };
 }
 
-describe("ENQORA Frontend UI (Server-Side AI)", () => {
+describe("ENQORA Customer Booking Concierge (Payment-First)", () => {
   let mockState: EnqoraState;
-  let aiReplyPayload: Record<string, unknown>;
-  let aiReady = true;
 
   beforeEach(() => {
     mockState = makeSeedState();
-    aiReady = true;
     Element.prototype.scrollIntoView = vi.fn();
-
-    aiReplyPayload = {
-      intent: "booking",
-      reply: "Booked 2 seats for Vikram on the 2 PM rafting batch!",
-      booking: {
-        customer_name: "Vikram",
-        batch_id: "batch_2",
-        people: 2,
-        payment_status: "Cash Paid",
-      },
-    };
+    window.history.replaceState(null, "", "/");
 
     vi.restoreAllMocks();
     vi.stubGlobal(
@@ -74,83 +61,88 @@ describe("ENQORA Frontend UI (Server-Side AI)", () => {
         const body = init?.body ? JSON.parse(String(init.body)) : null;
 
         if (url.endsWith("/api/health") && method === "GET") {
-          return new Response(JSON.stringify({ ok: true, ai_ready: aiReady }), {
+          return new Response(JSON.stringify({ ok: true, ai_ready: true }), {
             status: 200,
           });
-        }
-
-        if (url.endsWith("/api/ai/process") && method === "POST") {
-          return new Response(JSON.stringify(aiReplyPayload), { status: 200 });
         }
 
         if (url.endsWith("/api/state") && method === "GET") {
           return new Response(JSON.stringify(mockState), { status: 200 });
         }
 
-        if (url.endsWith("/api/bookings") && method === "POST") {
-          if (mockState.rush_pause_active) {
-            return new Response(
-              JSON.stringify({ error: "Cannot book: Rush Pause is active." }),
-              { status: 400 }
-            );
-          }
-          const batch = mockState.batches.find((b) => b.id === body.batch_id)!;
-          batch.booked_seats += body.people;
-          const booking = {
-            id: `bkg_${mockState.bookings.length + 1}`,
-            customer_name: body.customer_name,
-            batch_id: batch.id,
-            activity: batch.activity,
-            slot_time: batch.slot_time,
-            people: body.people,
-            payment_status: body.payment_status,
-            source: body.source,
+        if (url.endsWith("/api/ai/process") && method === "POST") {
+          const pending: Booking = {
+            id: "ENQ-4821",
+            bookingId: "ENQ-4821",
+            customer_name: "Vikram",
+            batch_id: "batch_2",
+            activity: "16km River Rafting",
+            slot_time: "02:00 PM",
+            people: 2,
+            price_per_seat: 1000,
+            amount: 2000,
+            status: "PENDING_PAYMENT",
+            paymentStatus: "AWAITING_PAYMENT",
+            payment_status: "AWAITING_PAYMENT",
+            utr: null,
+            source: body.source || "WhatsApp Voice",
             timestamp: new Date().toISOString(),
+            expiresAt: new Date(Date.now() + 600_000).toISOString(),
           };
-          mockState.bookings.push(booking);
-          return new Response(JSON.stringify({ booking, batch }), { status: 201 });
-        }
-
-        if (url.endsWith("/api/escalations") && method === "POST") {
-          const esc = {
-            id: `esc_${mockState.escalations.length + 1}`,
-            customer_name: body.customer_name,
-            message: body.message,
-            reason: body.reason,
-            source: body.source,
-            status: "PENDING" as const,
-            timestamp: new Date().toISOString(),
-          };
-          mockState.escalations.push(esc);
-          return new Response(JSON.stringify(esc), { status: 201 });
-        }
-
-        if (url.includes("/api/escalations/") && url.endsWith("/resolve")) {
-          const esc = mockState.escalations[0];
-          esc.status = "RESOLVED";
-          return new Response(JSON.stringify(esc), { status: 200 });
-        }
-
-        if (url.includes("/api/batches/") && method === "PATCH") {
-          const batch = mockState.batches[0];
-          if (body.max_capacity !== undefined) batch.max_capacity = body.max_capacity;
-          if (body.status !== undefined) batch.status = body.status;
-          return new Response(JSON.stringify(batch), { status: 200 });
-        }
-
-        if (url.endsWith("/api/rush-pause") && method === "POST") {
-          const active = body.minutes > 0;
-          mockState.rush_pause_active = active;
-          mockState.rush_pause_until = active
-            ? new Date(Date.now() + body.minutes * 60_000).toISOString()
-            : null;
+          mockState.bookings.push(pending);
+          // Notice: booked_seats on batch_2 stays at 2 until /pay is called!
           return new Response(
             JSON.stringify({
-              rush_pause_until: mockState.rush_pause_until,
-              rush_pause_active: mockState.rush_pause_active,
+              intent: "booking",
+              reply: "Reserved 2 seats in 2 PM Rafting! Complete UPI payment to confirm.",
+              pending_booking: pending,
             }),
             { status: 200 }
           );
+        }
+
+        const payMatch = url.match(/\/api\/bookings\/([^/]+)\/pay$/);
+        if (payMatch && method === "POST") {
+          const id = decodeURIComponent(payMatch[1]);
+          const booking = mockState.bookings.find(
+            (b) => b.bookingId === id || b.id === id
+          )!;
+          const batch = mockState.batches.find((b) => b.id === booking.batch_id)!;
+          if (booking.status !== "CONFIRMED") {
+            batch.booked_seats += booking.people;
+            booking.status = "CONFIRMED";
+            booking.paymentStatus = "PAID (UPI)";
+            booking.payment_status = "PAID (UPI)";
+            booking.utr = "UTR99887766";
+          }
+          return new Response(
+            JSON.stringify({ booking, batch, already_confirmed: false }),
+            { status: 200 }
+          );
+        }
+
+        const cancelMatch = url.match(/\/api\/bookings\/([^/]+)\/cancel$/);
+        if (cancelMatch && method === "POST") {
+          const id = decodeURIComponent(cancelMatch[1]);
+          const booking = mockState.bookings.find(
+            (b) => b.bookingId === id || b.id === id
+          )!;
+          booking.status = "CANCELLED";
+          booking.paymentStatus = "CANCELLED";
+          booking.payment_status = "CANCELLED";
+          return new Response(JSON.stringify({ booking }), { status: 200 });
+        }
+
+        const getBookingMatch = url.match(/\/api\/bookings\/([^/]+)$/);
+        if (getBookingMatch && method === "GET") {
+          const id = decodeURIComponent(getBookingMatch[1]);
+          const booking = mockState.bookings.find(
+            (b) => b.bookingId === id || b.id === id
+          );
+          if (!booking) {
+            return new Response(JSON.stringify({ error: "Not found" }), { status: 404 });
+          }
+          return new Response(JSON.stringify(booking), { status: 200 });
         }
 
         if (url.endsWith("/api/reset") && method === "POST") {
@@ -165,92 +157,97 @@ describe("ENQORA Frontend UI (Server-Side AI)", () => {
     );
   });
 
-  it("shows AI Ready from backend /api/health with zero API key prompt or modal", async () => {
+  it("shows customer concierge UI without staff-only controls", async () => {
     render(<App />);
     expect(await screen.findByText("Synced with OkGhumo")).toBeInTheDocument();
-    expect(await screen.findByText("AI Ready")).toBeInTheDocument();
-    expect(screen.queryByText(/Gemini API Key/i)).not.toBeInTheDocument();
-    expect(screen.queryByText(/Add API Key/i)).not.toBeInTheDocument();
+    expect(screen.getByText("Live Rishikesh Adventure Slots")).toBeInTheDocument();
+    expect(screen.getByText("My Confirmed Bookings")).toBeInTheDocument();
+
+    expect(screen.queryByText(/Rush Pause/i)).not.toBeInTheDocument();
+    expect(screen.queryByText(/Red Safety Escalation/i)).not.toBeInTheDocument();
+    expect(screen.queryByText(/Close Slot/i)).not.toBeInTheDocument();
   });
 
-  it("processes WhatsApp text via backend /api/ai/process to auto-log booking", async () => {
+  it("pre-fills chat when clicking Book Now on a slot card", async () => {
     render(<App />);
-    await screen.findByText("Synced with OkGhumo");
+    await screen.findByText("Live Rishikesh Adventure Slots");
 
-    const input = screen.getByPlaceholderText(/Type or speak walk-in request/i);
+    const bookButtons = screen.getAllByRole("button", { name: /Book Now/i });
+    fireEvent.click(bookButtons[0]);
+
+    const input = screen.getByPlaceholderText(/Ask or book/i) as HTMLInputElement;
+    expect(input.value).toBe("Book 2 seats for 11:00 AM 16km River Rafting");
+  });
+
+  it("does not deduct seats on PENDING_PAYMENT, confirms + deducts seats only after UPI payment", async () => {
+    render(<App />);
+    await screen.findByText("Live Rishikesh Adventure Slots");
+
+    // batch_2 starts with 6 seats left (2/8 booked) and batch_1 has 6 seats left (4/10 booked)
+    expect(screen.getByText("2/8 booked")).toBeInTheDocument();
+
+    const input = screen.getByPlaceholderText(/Ask or book/i);
     fireEvent.change(input, {
-      target: { value: "Book 2 seats for Vikram 2 PM rafting cash paid" },
+      target: { value: "Book 2 seats for Vikram in 2 PM rafting" },
     });
     fireEvent.click(screen.getByRole("button", { name: /Send message/i }));
 
-    const table = await screen.findByRole("table");
-    expect(within(table).getByText("Vikram")).toBeInTheDocument();
-    expect(
-      screen.getByText("Booked 2 seats for Vikram on the 2 PM rafting batch!")
-    ).toBeInTheDocument();
-  });
+    // Interactive Payment Card appears in chat
+    expect(await screen.findByText("Awaiting Payment")).toBeInTheDocument();
+    const payButtons = screen.getAllByRole("button", { name: /Pay ₹2,000 via UPI/i });
+    expect(payButtons.length).toBeGreaterThan(0);
 
-  it("raises Red Safety Escalation when backend AI returns escalation intent", async () => {
-    aiReplyPayload = {
-      intent: "escalation",
-      reply: "Our camp manager will call you directly to check medical safety.",
-      escalation: {
-        customer_name: "Ananya",
-        reason: "Heart condition safety check",
-      },
-    };
+    // Seats MUST NOT be deducted before paying
+    expect(screen.getByText("2/8 booked")).toBeInTheDocument();
 
-    render(<App />);
-    await screen.findByText("Synced with OkGhumo");
+    // Open Razorpay-style UPI Checkout Modal
+    fireEvent.click(payButtons[0]);
+    expect(await screen.findByText("Complete UPI Payment")).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "GPay" })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "PhonePe" })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Paytm" })).toBeInTheDocument();
 
-    const input = screen.getByPlaceholderText(/Type or speak walk-in request/i);
-    fireEvent.change(input, {
-      target: { value: "Can Ananya with a heart condition do rafting?" },
-    });
-    fireEvent.click(screen.getByRole("button", { name: /Send message/i }));
+    // Complete payment
+    fireEvent.click(screen.getByRole("button", { name: /Complete Payment \(Demo\)/i }));
 
-    expect(await screen.findByText("Ananya")).toBeInTheDocument();
-    expect(screen.getByText("Heart condition safety check")).toBeInTheDocument();
-  });
-
-  it("keeps quick test buttons and Rush Pause 400 guardrail handling working", async () => {
-    render(<App />);
-    await screen.findByText("Synced with OkGhumo");
-
-    fireEvent.click(screen.getByRole("button", { name: /Rush Pause \(30m\)/i }));
-    expect(
-      await screen.findByText("Rush Pause Active — Auto-bookings paused")
-    ).toBeInTheDocument();
-
-    fireEvent.click(screen.getByRole("button", { name: /Test Walk-In Booking/i }));
+    // Modal, chat card & dashboard reflect Confirmed E-Ticket + UTR + deducted seats (4/8 booked)
+    const utrMatches = await screen.findAllByText("UTR99887766");
+    expect(utrMatches.length).toBeGreaterThanOrEqual(3);
     await waitFor(() => {
-      expect(screen.getByRole("alert")).toHaveTextContent(
-        "Cannot book: Rush Pause is active."
-      );
+      expect(screen.getByText("4/8 booked")).toBeInTheDocument();
     });
+    expect(screen.getByText("1 Confirmed")).toBeInTheDocument();
   });
 
-  it("handles Auto-Call transcript via backend AI and End Call", async () => {
-    aiReplyPayload = {
-      intent: "inquiry",
-      reply: "Yes! 11 AM rafting has 6 seats left at ₹1,000 per person.",
-    };
+  it("opens UPI Checkout Modal directly on /pay/:bookingId route and supports Cancel without deducting seats", async () => {
+    mockState.bookings.push({
+      id: "ENQ-7777",
+      bookingId: "ENQ-7777",
+      customer_name: "Priya",
+      batch_id: "batch_3",
+      activity: "Bungee Jumping",
+      slot_time: "04:00 PM",
+      people: 1,
+      price_per_seat: 3500,
+      amount: 3500,
+      status: "PENDING_PAYMENT",
+      paymentStatus: "AWAITING_PAYMENT",
+      payment_status: "AWAITING_PAYMENT",
+      utr: null,
+      source: "WhatsApp",
+      timestamp: new Date().toISOString(),
+    });
+    window.history.replaceState(null, "", "/pay/ENQ-7777");
 
     render(<App />);
-    await screen.findByText("Synced with OkGhumo");
 
-    fireEvent.click(screen.getByRole("button", { name: /Customer Auto-Call/i }));
-    const callerInput = screen.getByPlaceholderText(/Or type caller speech/i);
-    fireEvent.change(callerInput, {
-      target: { value: "Are seats available for 11 AM rafting?" },
+    expect(await screen.findByText("Complete UPI Payment")).toBeInTheDocument();
+    expect(screen.getByText("1/5 booked")).toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole("button", { name: /^Cancel$/i }));
+    await waitFor(() => {
+      expect(screen.queryByText("Complete UPI Payment")).not.toBeInTheDocument();
     });
-    fireEvent.click(screen.getByRole("button", { name: /^Send$/i }));
-
-    expect(
-      await screen.findByText("Yes! 11 AM rafting has 6 seats left at ₹1,000 per person.")
-    ).toBeInTheDocument();
-
-    fireEvent.click(screen.getByRole("button", { name: /End Call/i }));
-    expect(await screen.findByText("Auto-Call ended by operator.")).toBeInTheDocument();
+    expect(screen.getByText("1/5 booked")).toBeInTheDocument();
   });
 });

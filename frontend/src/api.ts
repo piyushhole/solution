@@ -78,17 +78,26 @@ export function processWithAi(payload: {
   });
 }
 
-export function createBooking(payload: {
-  customer_name: string;
-  batch_id: string;
-  people: number;
-  payment_status: string;
-  source: ChannelSource;
-}): Promise<{ booking: Booking; batch: Batch }> {
-  return request<{ booking: Booking; batch: Batch }>("/api/bookings", {
-    method: "POST",
-    body: JSON.stringify(payload),
-  });
+export function fetchBooking(bookingId: string): Promise<Booking> {
+  return request<Booking>(`/api/bookings/${encodeURIComponent(bookingId)}`);
+}
+
+export function payBooking(bookingId: string): Promise<{
+  booking: Booking;
+  batch: Batch | null;
+  already_confirmed?: boolean;
+}> {
+  return request<{ booking: Booking; batch: Batch | null; already_confirmed?: boolean }>(
+    `/api/bookings/${encodeURIComponent(bookingId)}/pay`,
+    { method: "POST" }
+  );
+}
+
+export function cancelBooking(bookingId: string): Promise<{ booking: Booking }> {
+  return request<{ booking: Booking }>(
+    `/api/bookings/${encodeURIComponent(bookingId)}/cancel`,
+    { method: "POST" }
+  );
 }
 
 export function createEscalation(payload: {
@@ -101,39 +110,6 @@ export function createEscalation(payload: {
     method: "POST",
     body: JSON.stringify(payload),
   });
-}
-
-export function resolveEscalation(id: string): Promise<Escalation> {
-  return request<Escalation>(`/api/escalations/${encodeURIComponent(id)}/resolve`, {
-    method: "PATCH",
-  });
-}
-
-export function updateBatch(
-  id: string,
-  payload: {
-    max_capacity?: number;
-    cutoff_minutes?: number;
-    status?: "OPEN" | "CLOSED";
-  }
-): Promise<Batch> {
-  return request<Batch>(`/api/batches/${encodeURIComponent(id)}`, {
-    method: "PATCH",
-    body: JSON.stringify(payload),
-  });
-}
-
-export function toggleRushPause(minutes: number): Promise<{
-  rush_pause_until: string | null;
-  rush_pause_active: boolean;
-}> {
-  return request<{ rush_pause_until: string | null; rush_pause_active: boolean }>(
-    "/api/rush-pause",
-    {
-      method: "POST",
-      body: JSON.stringify({ minutes }),
-    }
-  );
 }
 
 export function resetDemo(): Promise<EnqoraState & { message: string }> {

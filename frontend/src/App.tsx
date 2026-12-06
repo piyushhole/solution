@@ -1,23 +1,24 @@
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
 import { AlertCircle, CheckCircle2, X } from "lucide-react";
 import {
   API_BASE,
   ApiError,
-  createBooking,
+  cancelBooking,
   createEscalation,
+  fetchBooking,
   fetchHealth,
   fetchState,
+  payBooking,
   processWithAi,
   resetDemo,
-  resolveEscalation,
-  toggleRushPause,
-  updateBatch,
 } from "./api";
 import { ChannelsPanel } from "./components/ChannelsPanel";
 import { OkGhumoDashboard } from "./components/OkGhumoDashboard";
 import { TopNav } from "./components/TopNav";
+import { UpiCheckoutModal } from "./components/UpiCheckoutModal";
 import type {
   Batch,
+  Booking,
   CallTranscriptEntry,
   ChannelSource,
   ChatMessage,
@@ -34,31 +35,34 @@ function getInitialMessages(): ChatMessage[] {
     {
       id: "welcome-1",
       sender: "system",
-      text: "ENQORA Walkie-Talkie ready. Tap the mic or type a booking/safety query — Gemini 2.5 Flash will check live OkGhumo seats automatically.",
+      text: "Namaste! I'm ENQORA, your AI Adventure Booking Concierge for OkGhumo Rishikesh. Ask me about live seats or say what you'd like to book!",
       timestamp: nowLabel(),
       variant: "default",
     },
   ];
 }
 
-function formatCountdown(rushPauseUntil: string | null, nowMs: number): string {
-  if (!rushPauseUntil) return "00:00";
-  const diffMs = Math.max(0, new Date(rushPauseUntil).getTime() - nowMs);
-  const totalSeconds = Math.ceil(diffMs / 1000);
-  const minutes = Math.floor(totalSeconds / 60);
-  const seconds = totalSeconds % 60;
-  return `${String(minutes).padStart(2, "0")}:${String(seconds).padStart(2, "0")}`;
+function getBookingIdFromPath(): string | null {
+  if (typeof window === "undefined") return null;
+  const match = window.location.pathname.match(/^\/pay\/([^/]+)\/?$/);
+  return match ? decodeURIComponent(match[1]) : null;
 }
 
 export function App() {
   const [state, setState] = useState<EnqoraState | null>(null);
   const [isSyncError, setIsSyncError] = useState(false);
   const [isBusy, setIsBusy] = useState(false);
-  const [nowMs, setNowMs] = useState(() => Date.now());
   const [messages, setMessages] = useState<ChatMessage[]>(getInitialMessages);
   const [transcript, setTranscript] = useState<CallTranscriptEntry[]>([]);
   const [toasts, setToasts] = useState<ToastNotice[]>([]);
   const [aiReady, setAiReady] = useState(false);
+  const [prefillText, setPrefillText] = useState<string | null>(null);
+  const [activeCheckoutId, setActiveCheckoutId] = useState<string | null>(() =>
+    getBookingIdFromPath()
+  );
+  const [directCheckoutBooking, setDirectCheckoutBooking] = useState<Booking | null>(
+    null
+  );
 
   const pushToast = useCallback((type: ToastNotice["type"], message: string) => {
     const id = `${Date.now()}-${Math.random().toString(36).slice(2, 6)}`;
@@ -72,7 +76,8 @@ export function App() {
     (
       sender: ChatMessage["sender"],
       text: string,
-      variant: ChatMessage["variant"] = "default"
+      variant: ChatMessage["variant"] = "default",
+      pendingBooking?: Booking
     ) => {
       setMessages((prev) => [
         ...prev,
@@ -82,6 +87,8 @@ export function App() {
           text,
           timestamp: nowLabel(),
           variant,
+          bookingId: pendingBooking ? pendingBooking.bookingId || pendingBooking.id : undefined,
+          pendingBooking,
         },
       ]);
     },
@@ -92,7 +99,8 @@ export function App() {
     (
       speaker: CallTranscriptEntry["speaker"],
       text: string,
-      variant: CallTranscriptEntry["variant"] = "default"
+      variant: CallTranscriptEntry["variant"] = "default",
+      pendingBooking?: Booking
     ) => {
       setTranscript((prev) => [
         ...prev,
@@ -102,6 +110,8 @@ export function App() {
           text,
           timestamp: nowLabel(),
           variant,
+          bookingId: pendingBooking ? pendingBooking.bookingId || pendingBooking.id : undefined,
+          pendingBooking,
         },
       ]);
     },
@@ -132,30 +142,36 @@ export function App() {
     return () => window.clearInterval(pollId);
   }, [loadState]);
 
-  const rushPauseActive = Boolean(
-    state?.rush_pause_active &&
-      state?.rush_pause_until &&
-      new Date(state.rush_pause_until).getTime() > nowMs
-  );
-
+  // If opened directly via /pay/:bookingId (e.g. from WhatsApp link), fetch booking details
   useEffect(() => {
-    if (!state?.rush_pause_until) return;
-    setNowMs(Date.now());
-    const tickId = window.setInterval(() => {
-      const current = Date.now();
-      setNowMs(current);
-      if (
-        state.rush_pause_until &&
-        new Date(state.rush_pause_until).getTime() <= current
-      ) {
-        void loadState();
-      }
-    }, 1000);
-    return () => window.clearInterval(tickId);
-  }, [state?.rush_pause_until, loadState]);
+    const routeBookingId = getBookingIdFromPath();
+    if (!routeBookingId) return;
+    setActiveCheckoutId(routeBookingId);
+    void fetchBooking(routeBookingId)
+      .then((booking) => {
+        setDirectCheckoutBooking(booking);
+      })
+      .catch((err) => {
+        const msg =
+          err instanceof ApiError ? err.message : "Could not find this booking.";
+        pushToast("error", msg);
+      });
+  }, [pushToast]);
+
+  const bookingsById = useMemo(() => {
+    const map: Record<string, Booking> = {};
+    if (directCheckoutBooking) {
+      map[directCheckoutBooking.bookingId || directCheckoutBooking.id] =
+        directCheckoutBooking;
+    }
+    for (const b of state?.bookings ?? []) {
+      map[b.bookingId || b.id] = b;
+    }
+    return map;
+  }, [state?.bookings, directCheckoutBooking]);
 
   const handleApiError = useCallback(
-    (err: unknown, alsoLogChat = false): string => {
+    (err: unknown): string => {
       const message =
         err instanceof ApiError
           ? err.message
@@ -163,32 +179,10 @@ export function App() {
             ? err.message
             : "Something went wrong.";
       pushToast("error", message);
-      if (alsoLogChat) {
-        appendMessage("system", `Blocked: ${message}`, "error");
-      }
       return message;
     },
-    [appendMessage, pushToast]
+    [pushToast]
   );
-
-  async function handleToggleRushPause() {
-    setIsBusy(true);
-    try {
-      const nextMinutes = rushPauseActive ? 0 : 30;
-      const result = await toggleRushPause(nextMinutes);
-      await loadState();
-      pushToast(
-        "info",
-        result.rush_pause_active
-          ? "Rush Pause activated for 30 minutes. Auto-bookings paused."
-          : "Rush Pause cancelled. Auto-bookings resumed."
-      );
-    } catch (err) {
-      handleApiError(err);
-    } finally {
-      setIsBusy(false);
-    }
-  }
 
   async function handleResetDemo() {
     setIsBusy(true);
@@ -203,8 +197,13 @@ export function App() {
       });
       setMessages(getInitialMessages());
       setTranscript([]);
+      setActiveCheckoutId(null);
+      setDirectCheckoutBooking(null);
       setIsSyncError(false);
-      pushToast("success", "Demo reset to initial OkGhumo inventory.");
+      if (window.location.pathname.startsWith("/pay/")) {
+        window.history.replaceState(null, "", "/");
+      }
+      pushToast("success", "Demo reset to initial OkGhumo slots.");
     } catch (err) {
       handleApiError(err);
     } finally {
@@ -226,65 +225,31 @@ export function App() {
 
     const logReply = (
       replyText: string,
-      variant: "default" | "success" | "alert" | "error"
+      variant: "default" | "success" | "alert" | "error",
+      pendingBooking?: Booking
     ) => {
       if (source === "WhatsApp Voice") {
-        appendMessage("system", replyText, variant);
+        appendMessage("system", replyText, variant, pendingBooking);
       } else {
-        appendTranscript("ai", replyText, variant);
+        appendTranscript("ai", replyText, variant, pendingBooking);
       }
     };
 
     logIncoming();
-
     setIsBusy(true);
+
     try {
       const decision = await processWithAi({
         text: userText,
         source,
       });
 
-      if (decision.intent === "booking") {
-        const bookingInput = decision.booking || {};
-        const batchId = bookingInput.batch_id || "";
-        const customerName =
-          bookingInput.customer_name && bookingInput.customer_name.trim()
-            ? bookingInput.customer_name.trim()
-            : "Walk-in Guest";
-        const people =
-          typeof bookingInput.people === "number" &&
-          Number.isInteger(bookingInput.people) &&
-          bookingInput.people > 0
-            ? bookingInput.people
-            : 1;
-        const paymentStatus =
-          bookingInput.payment_status && bookingInput.payment_status.trim()
-            ? bookingInput.payment_status.trim()
-            : "Pay at Counter";
-
-        try {
-          await createBooking({
-            customer_name: customerName,
-            batch_id: batchId,
-            people,
-            payment_status: paymentStatus,
-            source,
-          });
-          await loadState();
-          logReply(decision.reply, "success");
-          pushToast("success", `Booking confirmed for ${customerName}.`);
-          return { reply: decision.reply, variant: "success" };
-        } catch (err) {
-          const backendErr =
-            err instanceof ApiError
-              ? err.message
-              : err instanceof Error
-                ? err.message
-                : "Booking rejected by OkGhumo guardrails.";
-          pushToast("error", backendErr);
-          logReply(backendErr, "error");
-          return { reply: backendErr, variant: "error" };
-        }
+      if (decision.pending_booking) {
+        const pending = decision.pending_booking;
+        setDirectCheckoutBooking(pending);
+        await loadState();
+        logReply(decision.reply, "default", pending);
+        return { reply: decision.reply, variant: "default" };
       }
 
       if (decision.intent === "escalation") {
@@ -292,7 +257,7 @@ export function App() {
         const customerName =
           escInput.customer_name && escInput.customer_name.trim()
             ? escInput.customer_name.trim()
-            : "Walk-in Guest";
+            : "Guest";
         const reason =
           escInput.reason && escInput.reason.trim()
             ? escInput.reason.trim()
@@ -304,17 +269,14 @@ export function App() {
           reason,
           source,
         });
-        await loadState();
         logReply(decision.reply, "alert");
-        pushToast("info", `Red Safety Alert raised for ${customerName}.`);
         return { reply: decision.reply, variant: "alert" };
       }
 
-      // intent === "inquiry"
       logReply(decision.reply, "default");
       return { reply: decision.reply, variant: "default" };
     } catch (err) {
-      const errMsg = handleApiError(err, false);
+      const errMsg = handleApiError(err);
       logReply(errMsg, "error");
       return { reply: errMsg, variant: "error" };
     } finally {
@@ -322,69 +284,35 @@ export function App() {
     }
   }
 
-  async function handleTestWalkInBooking() {
-    appendMessage(
-      "staff",
-      "Walk-in: Rahul, 2 seats for 02:00 PM River Rafting (Cash Paid)."
-    );
-    setIsBusy(true);
-    try {
-      const result = await createBooking({
-        customer_name: "Rahul",
-        batch_id: "batch_2",
-        people: 2,
-        payment_status: "Cash Paid",
-        source: "WhatsApp Voice",
-      });
-      await loadState();
-      appendMessage(
-        "system",
-        `Booked! ${result.booking.customer_name} (${result.booking.people} seats) confirmed in ${result.batch.activity} at ${result.batch.slot_time}. Seats: ${result.batch.booked_seats}/${result.batch.max_capacity}.`,
-        "success"
-      );
-      pushToast("success", "Walk-in booking logged to OkGhumo.");
-    } catch (err) {
-      handleApiError(err, true);
-    } finally {
-      setIsBusy(false);
+  function handleBookNow(batch: Batch) {
+    setPrefillText(`Book 2 seats for ${batch.slot_time} ${batch.activity}`);
+  }
+
+  function handleOpenCheckout(bookingId: string) {
+    setActiveCheckoutId(bookingId);
+    if (!bookingsById[bookingId]) {
+      void fetchBooking(bookingId)
+        .then((b) => setDirectCheckoutBooking(b))
+        .catch(() => {});
     }
   }
 
-  async function handleTestSafetyAlert() {
-    appendMessage(
-      "staff",
-      'Priya asks: "Can my 65yo dad with a heart condition do rafting?"'
-    );
-    setIsBusy(true);
-    try {
-      const escalation = await createEscalation({
-        customer_name: "Priya",
-        message: "Can my 65yo dad with a heart condition do rafting?",
-        reason: "Medical / Safety Eligibility",
-        source: "WhatsApp Voice",
-      });
-      await loadState();
-      appendMessage(
-        "system",
-        `Red Safety Alert raised for ${escalation.customer_name} (${escalation.reason}). Owner review required.`,
-        "alert"
-      );
-      pushToast("info", "Safety escalation sent to owner dashboard.");
-    } catch (err) {
-      handleApiError(err, true);
-    } finally {
-      setIsBusy(false);
+  function handleCloseCheckout() {
+    setActiveCheckoutId(null);
+    if (window.location.pathname.startsWith("/pay/")) {
+      window.history.replaceState(null, "", "/");
     }
   }
 
-  async function handleAdjustCapacity(batch: Batch, delta: number) {
+  async function handleCompletePayment(bookingId: string) {
     setIsBusy(true);
     try {
-      await updateBatch(batch.id, { max_capacity: batch.max_capacity + delta });
+      const result = await payBooking(bookingId);
+      setDirectCheckoutBooking(result.booking);
       await loadState();
       pushToast(
         "success",
-        `Updated ${batch.activity} (${batch.slot_time}) capacity to ${batch.max_capacity + delta}.`
+        `Payment confirmed! E-Ticket ${result.booking.bookingId} issued.`
       );
     } catch (err) {
       handleApiError(err);
@@ -393,16 +321,14 @@ export function App() {
     }
   }
 
-  async function handleToggleBatchStatus(batch: Batch) {
-    const nextStatus = batch.status === "CLOSED" ? "OPEN" : "CLOSED";
+  async function handleCancelBooking(bookingId: string) {
     setIsBusy(true);
     try {
-      await updateBatch(batch.id, { status: nextStatus });
+      const result = await cancelBooking(bookingId);
+      setDirectCheckoutBooking(result.booking);
       await loadState();
-      pushToast(
-        "success",
-        `${batch.activity} (${batch.slot_time}) marked ${nextStatus}.`
-      );
+      handleCloseCheckout();
+      pushToast("info", "Booking cancelled. No seats were deducted.");
     } catch (err) {
       handleApiError(err);
     } finally {
@@ -410,31 +336,26 @@ export function App() {
     }
   }
 
-  async function handleResolveEscalation(id: string) {
-    setIsBusy(true);
-    try {
-      await resolveEscalation(id);
-      await loadState();
-      pushToast("success", "Safety escalation marked resolved.");
-    } catch (err) {
-      handleApiError(err);
-    } finally {
-      setIsBusy(false);
-    }
-  }
-
-  const countdownText = formatCountdown(state?.rush_pause_until ?? null, nowMs);
+  const checkoutBooking = activeCheckoutId
+    ? bookingsById[activeCheckoutId] ?? null
+    : null;
 
   return (
     <div className="min-h-screen bg-slate-50 text-slate-900">
       <TopNav
-        rushPauseActive={rushPauseActive}
-        countdownText={countdownText}
         isSyncError={isSyncError}
         isBusy={isBusy}
         aiReady={aiReady}
-        onToggleRushPause={handleToggleRushPause}
         onResetDemo={handleResetDemo}
+      />
+
+      {/* Razorpay-style UPI Checkout Modal */}
+      <UpiCheckoutModal
+        booking={checkoutBooking}
+        isBusy={isBusy}
+        onCompletePayment={handleCompletePayment}
+        onCancelBooking={handleCancelBooking}
+        onClose={handleCloseCheckout}
       />
 
       {/* Toast Notifications */}
@@ -449,7 +370,7 @@ export function App() {
                   ? "border-red-300 bg-red-50 text-red-900"
                   : toast.type === "success"
                     ? "border-emerald-300 bg-emerald-50 text-emerald-900"
-                    : "border-orange-300 bg-orange-50 text-orange-900"
+                    : "border-amber-300 bg-amber-50 text-amber-900"
               }`}
             >
               <div className="flex items-start gap-2">
@@ -494,7 +415,7 @@ export function App() {
               </div>
             ) : (
               <p className="text-sm font-semibold text-slate-500">
-                Loading live OkGhumo inventory…
+                Loading live Rishikesh adventure slots…
               </p>
             )}
           </div>
@@ -505,11 +426,13 @@ export function App() {
               <ChannelsPanel
                 messages={messages}
                 transcript={transcript}
+                bookingsById={bookingsById}
+                prefillText={prefillText}
+                onClearPrefill={() => setPrefillText(null)}
                 isActionLoading={isBusy}
                 onProcessMessage={handleProcessMessage}
                 onAppendTranscript={appendTranscript}
-                onTestWalkInBooking={handleTestWalkInBooking}
-                onTestSafetyAlert={handleTestSafetyAlert}
+                onOpenCheckout={handleOpenCheckout}
               />
             </div>
 
@@ -518,11 +441,8 @@ export function App() {
               <OkGhumoDashboard
                 batches={state.batches}
                 bookings={state.bookings}
-                escalations={state.escalations}
-                isBusy={isBusy}
-                onAdjustCapacity={handleAdjustCapacity}
-                onToggleBatchStatus={handleToggleBatchStatus}
-                onResolveEscalation={handleResolveEscalation}
+                onBookNow={handleBookNow}
+                onOpenCheckout={handleOpenCheckout}
               />
             </div>
           </div>

@@ -27,6 +27,16 @@ export function createApp(options = {}) {
   app.use('/outputs', express.static(outputsDir));
   app.use('/api', createApiRouter({ tempDir, outputsDir, audioDir }));
 
+  const frontendDist =
+    options.frontendDist || path.resolve(__dirname, '..', 'frontend', 'dist');
+  const indexHtml = path.join(frontendDist, 'index.html');
+  if (fs.existsSync(indexHtml)) {
+    app.use(express.static(frontendDist));
+    app.get(/^(?!\/api(?:\/|$)|\/outputs(?:\/|$)).*/, (_req, res) => {
+      res.sendFile(indexHtml);
+    });
+  }
+
   if (!options.disableCleanupTimer) {
     startAutoCleanup({ tempDir, outputsDir });
   }

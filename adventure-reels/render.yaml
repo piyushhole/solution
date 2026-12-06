@@ -1,0 +1,11 @@
+services:
+  - type: web
+    name: thrillcut-adventure-reels
+    runtime: docker
+    plan: starter
+    dockerfilePath: ./adventure-reels/Dockerfile
+    dockerContext: ./adventure-reels
+    healthCheckPath: /api/health
+    envVars:
+      - key: NODE_ENV
+        value: production

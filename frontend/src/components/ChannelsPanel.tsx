@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import {
-  AlertOctagon,
   CheckCircle2,
+  CreditCard,
   Loader2,
   MessageSquare,
   Mic,
@@ -10,9 +10,11 @@ import {
   PhoneCall,
   PhoneOff,
   Send,
+  Ticket,
   Volume2,
 } from "lucide-react";
 import type {
+  Booking,
   CallTranscriptEntry,
   ChannelSource,
   ChatMessage,
@@ -28,6 +30,9 @@ import {
 interface ChannelsPanelProps {
   messages: ChatMessage[];
   transcript: CallTranscriptEntry[];
+  bookingsById: Record<string, Booking>;
+  prefillText: string | null;
+  onClearPrefill: () => void;
   isActionLoading: boolean;
   onProcessMessage: (
     text: string,
@@ -38,21 +43,147 @@ interface ChannelsPanelProps {
     text: string,
     variant?: CallTranscriptEntry["variant"]
   ) => void;
-  onTestWalkInBooking: () => void;
-  onTestSafetyAlert: () => void;
+  onOpenCheckout: (bookingId: string) => void;
 }
 
 type ChannelTab = "whatsapp" | "autocall";
 type CallPhase = "idle" | "listening" | "thinking" | "speaking";
 
+function formatInr(amount: number): string {
+  return `₹${amount.toLocaleString("en-IN")}`;
+}
+
+function BookingStatusCard({
+  booking,
+  onOpenCheckout,
+  dark = false,
+}: {
+  booking: Booking;
+  onOpenCheckout: (bookingId: string) => void;
+  dark?: boolean;
+}) {
+  const bookingId = booking.bookingId || booking.id;
+
+  if (booking.status === "CONFIRMED") {
+    return (
+      <div
+        className={`mt-2.5 rounded-xl border p-3 text-xs shadow-xs ${
+          dark
+            ? "border-emerald-500/40 bg-emerald-950/60 text-emerald-50"
+            : "border-emerald-200 bg-emerald-50 text-slate-900"
+        }`}
+      >
+        <div className="flex items-center justify-between gap-2">
+          <span className="inline-flex items-center gap-1 font-extrabold text-emerald-600">
+            <CheckCircle2 className="h-3.5 w-3.5" />
+            Confirmed E-Ticket
+          </span>
+          <span className="rounded-full bg-emerald-600 px-2 py-0.5 text-[10px] font-bold text-white">
+            PAID (UPI)
+          </span>
+        </div>
+        <div className="mt-2 grid grid-cols-2 gap-1.5 text-[11px]">
+          <div>
+            <span className={dark ? "text-emerald-200/70" : "text-slate-500"}>
+              Booking ID:{" "}
+            </span>
+            <span className="font-mono font-bold">{bookingId}</span>
+          </div>
+          <div>
+            <span className={dark ? "text-emerald-200/70" : "text-slate-500"}>
+              UTR:{" "}
+            </span>
+            <span className="font-mono font-bold">{booking.utr || "—"}</span>
+          </div>
+          <div>
+            <span className={dark ? "text-emerald-200/70" : "text-slate-500"}>
+              Activity:{" "}
+            </span>
+            <span className="font-semibold">{booking.activity}</span>
+          </div>
+          <div>
+            <span className={dark ? "text-emerald-200/70" : "text-slate-500"}>
+              Time &amp; Seats:{" "}
+            </span>
+            <span className="font-semibold">
+              {booking.slot_time} • {booking.people}{" "}
+              {booking.people === 1 ? "seat" : "seats"}
+            </span>
+          </div>
+        </div>
+        <button
+          type="button"
+          onClick={() => onOpenCheckout(bookingId)}
+          className="mt-2.5 inline-flex items-center gap-1 rounded-lg bg-emerald-600 px-2.5 py-1 text-[11px] font-bold text-white hover:bg-emerald-700 cursor-pointer"
+        >
+          <Ticket className="h-3 w-3" />
+          <span>View E-Ticket</span>
+        </button>
+      </div>
+    );
+  }
+
+  if (booking.status === "CANCELLED" || booking.status === "EXPIRED") {
+    return (
+      <div
+        className={`mt-2 rounded-lg border px-2.5 py-1.5 text-[11px] font-semibold ${
+          dark
+            ? "border-slate-700 bg-slate-800 text-slate-300"
+            : "border-slate-200 bg-slate-100 text-slate-600"
+        }`}
+      >
+        Booking {bookingId} {booking.status.toLowerCase()} (no seats deducted)
+      </div>
+    );
+  }
+
+  // PENDING_PAYMENT
+  return (
+    <div
+      className={`mt-2.5 rounded-xl border p-3 text-xs shadow-xs ${
+        dark
+          ? "border-amber-500/40 bg-slate-950/80 text-slate-100"
+          : "border-amber-200 bg-amber-50/70 text-slate-900"
+      }`}
+    >
+      <div className="flex items-center justify-between gap-2">
+        <span className="font-mono text-[11px] font-bold">{bookingId}</span>
+        <span className="rounded-full bg-amber-100 px-2 py-0.5 text-[10px] font-bold text-amber-800">
+          Awaiting Payment
+        </span>
+      </div>
+
+      <div className="mt-2 space-y-0.5 text-[12px]">
+        <p className="font-bold">{booking.activity}</p>
+        <p className={dark ? "text-slate-300" : "text-slate-600"}>
+          {booking.slot_time} • {booking.people}{" "}
+          {booking.people === 1 ? "seat" : "seats"} • Total{" "}
+          <span className="font-extrabold">{formatInr(booking.amount)}</span>
+        </p>
+      </div>
+
+      <button
+        type="button"
+        onClick={() => onOpenCheckout(bookingId)}
+        className="mt-2.5 flex w-full items-center justify-center gap-1.5 rounded-xl bg-emerald-600 px-3 py-2 text-xs font-bold text-white shadow-xs transition hover:bg-emerald-700 cursor-pointer"
+      >
+        <CreditCard className="h-3.5 w-3.5" />
+        <span>Pay {formatInr(booking.amount)} via UPI</span>
+      </button>
+    </div>
+  );
+}
+
 export function ChannelsPanel({
   messages,
   transcript,
+  bookingsById,
+  prefillText,
+  onClearPrefill,
   isActionLoading,
   onProcessMessage,
   onAppendTranscript,
-  onTestWalkInBooking,
-  onTestSafetyAlert,
+  onOpenCheckout,
 }: ChannelsPanelProps) {
   const [activeTab, setActiveTab] = useState<ChannelTab>("whatsapp");
   const [draft, setDraft] = useState("");
@@ -66,8 +197,20 @@ export function ChannelsPanel({
   const whatsappListenerRef = useRef<ListeningHandle | null>(null);
   const callListenerRef = useRef<ListeningHandle | null>(null);
   const isCallActiveRef = useRef(false);
+  const chatInputRef = useRef<HTMLInputElement | null>(null);
   const chatEndRef = useRef<HTMLDivElement | null>(null);
   const transcriptEndRef = useRef<HTMLDivElement | null>(null);
+
+  useEffect(() => {
+    if (prefillText) {
+      setActiveTab("whatsapp");
+      setDraft(prefillText);
+      onClearPrefill();
+      window.setTimeout(() => {
+        chatInputRef.current?.focus();
+      }, 0);
+    }
+  }, [prefillText, onClearPrefill]);
 
   useEffect(() => {
     chatEndRef.current?.scrollIntoView({ behavior: "smooth" });
@@ -145,7 +288,7 @@ export function ChannelsPanel({
     if (!speechSupported) {
       setCallPhase("idle");
       setCallNotice(
-        "Voice recognition is unavailable in this browser. Use Google Chrome or type caller lines below."
+        "Voice recognition is unavailable in this browser. Use Google Chrome or type below."
       );
       return;
     }
@@ -204,7 +347,7 @@ export function ChannelsPanel({
     });
   }
 
-  function handleStartAutoCall() {
+  function handleStartVoiceCall() {
     stopSpeaking();
     callListenerRef.current?.abort();
 
@@ -215,7 +358,7 @@ export function ChannelsPanel({
     if (!wasActive) {
       onAppendTranscript(
         "ai",
-        "Namaste! Welcome to OkGhumo Rishikesh. Which rafting or bungee slot are you looking for today?",
+        "Namaste! Welcome to ENQORA, your OkGhumo Rishikesh Adventure Concierge. Which rafting or bungee slot can I reserve for you today?",
         "default"
       );
     }
@@ -231,7 +374,7 @@ export function ChannelsPanel({
     setCallPhase("idle");
     setCallDraft("");
     setCallNotice("Call ended.");
-    onAppendTranscript("system", "Auto-Call ended by operator.", "default");
+    onAppendTranscript("system", "Voice call ended.", "default");
   }
 
   async function handleCallTextSubmit(e: React.FormEvent) {
@@ -259,7 +402,7 @@ export function ChannelsPanel({
           }`}
         >
           <MessageSquare className="h-4 w-4" />
-          <span>Staff WhatsApp Voice</span>
+          <span>AI Concierge Chat</span>
         </button>
 
         <button
@@ -272,45 +415,57 @@ export function ChannelsPanel({
           }`}
         >
           <Phone className="h-4 w-4" />
-          <span>Customer Auto-Call</span>
+          <span>Voice Call Concierge</span>
         </button>
       </div>
 
       {activeTab === "whatsapp" ? (
         <div className="flex flex-1 flex-col overflow-hidden">
-          {/* WhatsApp Header */}
+          {/* Concierge Header */}
           <div className="flex items-center justify-between border-b border-emerald-100 bg-emerald-700 px-4 py-2.5 text-white">
             <div>
-              <p className="text-sm font-semibold">Camp Staff Walkie-Talkie</p>
+              <p className="text-sm font-semibold">
+                ENQORA — AI Adventure Booking Concierge
+              </p>
               <p className="text-xs text-emerald-100">
-                Live voice + Gemini 2.5 Flash booking brain
+                Check live Rishikesh slots &amp; confirm instantly via UPI
               </p>
             </div>
             <span className="rounded-full bg-emerald-600 px-2.5 py-0.5 text-[11px] font-semibold uppercase tracking-wide text-emerald-50">
-              en-IN Voice
+              Instant UPI
             </span>
           </div>
 
-          {/* WhatsApp-style Chat Feed */}
+          {/* Chat Feed */}
           <div className="min-h-[260px] flex-1 space-y-3 overflow-y-auto bg-[#efeae2] p-4">
             {messages.map((msg) => {
-              const isStaff = msg.sender === "staff";
-              const bubbleStyle = isStaff
+              const isCustomer = msg.sender === "staff";
+              const linkedBooking = msg.bookingId
+                ? bookingsById[msg.bookingId] ?? msg.pendingBooking
+                : msg.pendingBooking;
+
+              const bubbleStyle = isCustomer
                 ? "ml-auto bg-[#d9fdd3] text-slate-900"
                 : msg.variant === "error"
                   ? "mr-auto border border-red-200 bg-red-50 text-red-900"
                   : msg.variant === "alert"
                     ? "mr-auto border border-amber-200 bg-amber-50 text-amber-950"
-                    : msg.variant === "success"
-                      ? "mr-auto border border-emerald-200 bg-white text-slate-900"
-                      : "mr-auto bg-white text-slate-800";
+                    : "mr-auto bg-white text-slate-800";
 
               return (
                 <div
                   key={msg.id}
-                  className={`max-w-[88%] rounded-2xl px-3.5 py-2.5 text-sm shadow-xs ${bubbleStyle}`}
+                  className={`max-w-[90%] rounded-2xl px-3.5 py-2.5 text-sm shadow-xs ${bubbleStyle}`}
                 >
                   <p className="whitespace-pre-wrap leading-relaxed">{msg.text}</p>
+
+                  {linkedBooking && (
+                    <BookingStatusCard
+                      booking={linkedBooking}
+                      onOpenCheckout={onOpenCheckout}
+                    />
+                  )}
+
                   <p className="mt-1 text-right text-[10px] font-medium text-slate-500">
                     {msg.timestamp}
                   </p>
@@ -321,14 +476,13 @@ export function ChannelsPanel({
           </div>
 
           {/* Controls Area */}
-          <div className="space-y-3 border-t border-slate-200 bg-slate-50 p-3.5">
+          <div className="space-y-2.5 border-t border-slate-200 bg-slate-50 p-3.5">
             {!speechSupported && (
               <div
                 role="status"
                 className="rounded-lg border border-amber-200 bg-amber-50 px-3 py-1.5 text-xs font-medium text-amber-900"
               >
-                Browser voice input works in Google Chrome; text input below works
-                everywhere.
+                Voice input works best in Google Chrome; typing below works everywhere.
               </div>
             )}
 
@@ -338,7 +492,7 @@ export function ChannelsPanel({
                 type="button"
                 disabled={isActionLoading}
                 onClick={handleToggleWhatsAppMic}
-                className={`flex w-full items-center justify-center gap-2.5 rounded-2xl px-4 py-3.5 text-base font-bold text-white shadow-sm transition active:scale-[0.99] cursor-pointer disabled:opacity-60 ${
+                className={`flex w-full items-center justify-center gap-2.5 rounded-2xl px-4 py-3 text-sm font-bold text-white shadow-sm transition active:scale-[0.99] cursor-pointer disabled:opacity-60 ${
                   isWhatsAppListening
                     ? "bg-red-600 ring-4 ring-red-200 animate-pulse hover:bg-red-700"
                     : "bg-emerald-600 hover:bg-emerald-700"
@@ -346,18 +500,18 @@ export function ChannelsPanel({
               >
                 {isWhatsAppListening ? (
                   <>
-                    <MicOff className="h-5 w-5" />
+                    <MicOff className="h-4 w-4" />
                     <span>Listening... (Tap to send)</span>
                   </>
                 ) : isActionLoading ? (
                   <>
-                    <Loader2 className="h-5 w-5 animate-spin" />
-                    <span>Thinking with Gemini...</span>
+                    <Loader2 className="h-4 w-4 animate-spin" />
+                    <span>Checking live slots...</span>
                   </>
                 ) : (
                   <>
-                    <Mic className="h-5 w-5" />
-                    <span>Tap to Speak (WhatsApp Voice)</span>
+                    <Mic className="h-4 w-4" />
+                    <span>Tap to Speak Your Booking Request</span>
                   </>
                 )}
               </button>
@@ -375,10 +529,11 @@ export function ChannelsPanel({
             {/* Text Input + Send */}
             <form onSubmit={handleSubmit} className="flex items-center gap-2">
               <input
+                ref={chatInputRef}
                 type="text"
                 value={draft}
                 onChange={(e) => setDraft(e.target.value)}
-                placeholder="Type or speak walk-in request (e.g., 2 seats 2pm rafting)..."
+                placeholder="Ask or book (e.g., Book 2 seats for 2 PM rafting)..."
                 className="flex-1 rounded-xl border border-slate-300 bg-white px-3.5 py-2.5 text-sm text-slate-900 placeholder:text-slate-400 focus:border-emerald-500 focus:outline-none focus:ring-2 focus:ring-emerald-500/20"
               />
               <button
@@ -392,41 +547,48 @@ export function ChannelsPanel({
               </button>
             </form>
 
-            {/* Quick Test Fallback Buttons */}
-            <div className="grid grid-cols-1 gap-2 pt-1 sm:grid-cols-2">
+            {/* Quick Customer Prompts */}
+            <div className="flex flex-wrap gap-1.5 pt-0.5">
               <button
                 type="button"
                 disabled={isActionLoading}
-                onClick={onTestWalkInBooking}
-                className="inline-flex items-center justify-center gap-1.5 rounded-xl border border-emerald-300 bg-emerald-50 px-3 py-2 text-xs font-bold text-emerald-800 transition hover:bg-emerald-100 cursor-pointer disabled:opacity-60"
+                onClick={() =>
+                  void onProcessMessage(
+                    "Book 2 seats for Rahul in 2 PM River Rafting",
+                    "WhatsApp Voice"
+                  )
+                }
+                className="rounded-full border border-emerald-200 bg-white px-3 py-1 text-xs font-semibold text-emerald-800 transition hover:bg-emerald-50 cursor-pointer disabled:opacity-60"
               >
-                <CheckCircle2 className="h-4 w-4 shrink-0" />
-                <span>Test Walk-In Booking</span>
+                Book 2 seats (2 PM Rafting)
               </button>
-
               <button
                 type="button"
                 disabled={isActionLoading}
-                onClick={onTestSafetyAlert}
-                className="inline-flex items-center justify-center gap-1.5 rounded-xl border border-red-300 bg-red-50 px-3 py-2 text-xs font-bold text-red-800 transition hover:bg-red-100 cursor-pointer disabled:opacity-60"
+                onClick={() =>
+                  void onProcessMessage(
+                    "Book 1 seat for 4 PM Bungee Jumping",
+                    "WhatsApp Voice"
+                  )
+                }
+                className="rounded-full border border-slate-200 bg-white px-3 py-1 text-xs font-semibold text-slate-700 transition hover:bg-slate-100 cursor-pointer disabled:opacity-60"
               >
-                <AlertOctagon className="h-4 w-4 shrink-0" />
-                <span>Test Safety Alert</span>
+                Book 4 PM Bungee
               </button>
             </div>
           </div>
         </div>
       ) : (
-        /* Tab 2: Customer Auto-Call */
+        /* Tab 2: Voice Call Concierge */
         <div className="flex flex-1 flex-col justify-between overflow-hidden bg-gradient-to-b from-slate-900 to-slate-950 p-5 text-white">
           <div className="flex flex-1 flex-col space-y-3 overflow-hidden">
             <div className="flex items-center justify-between">
               <div>
                 <p className="text-xs font-semibold uppercase tracking-wider text-blue-300">
-                  Inbound Phone Line
+                  Voice Booking Assistant
                 </p>
                 <h2 className="text-lg font-bold text-white">
-                  Customer Auto-Call Assistant
+                  ENQORA — AI Adventure Booking Concierge
                 </h2>
               </div>
               <span
@@ -470,8 +632,8 @@ export function ChannelsPanel({
                 role="status"
                 className="rounded-xl border border-amber-400/30 bg-amber-500/15 px-3.5 py-2 text-xs font-medium text-amber-100"
               >
-                Web Speech API is not supported in this browser. Use Google Chrome for
-                live mic + voice, or type a caller line below.
+                Web Speech API is unavailable in this browser. Use Google Chrome for
+                live mic + voice, or type below.
               </div>
             )}
 
@@ -491,68 +653,78 @@ export function ChannelsPanel({
                 <span className="text-xs font-semibold uppercase tracking-wider text-slate-400">
                   Live Call Transcript
                 </span>
-                <span className="text-[11px] text-slate-500">
-                  Gemini 2.5 Flash • en-IN
-                </span>
+                <span className="text-[11px] text-slate-500">en-IN Voice</span>
               </div>
               <div className="min-h-[190px] flex-1 space-y-2.5 overflow-y-auto pr-1 text-sm">
                 {transcript.length === 0 ? (
                   <div className="flex h-full min-h-[180px] flex-col items-center justify-center text-center text-slate-400">
                     <PhoneCall className="mb-2 h-8 w-8 text-slate-600" />
                     <p className="text-sm font-medium text-slate-300">
-                      No active phone call
+                      Start a live voice booking call
                     </p>
                     <p className="mt-1 max-w-xs text-xs text-slate-500">
-                      Tap Start Auto-Call below, speak into your mic, and ENQORA will
-                      book seats or raise alerts and speak back.
+                      Tap Start Voice Call below, ask for a rafting or bungee slot,
+                      and pay via UPI to confirm your seats.
                     </p>
                   </div>
                 ) : (
-                  transcript.map((entry) => (
-                    <div
-                      key={entry.id}
-                      className={`rounded-xl p-3 text-sm ${
-                        entry.speaker === "caller"
-                          ? "bg-blue-950/70 text-blue-100 ring-1 ring-blue-800/60"
-                          : entry.variant === "error"
-                            ? "bg-red-950/70 text-red-200 ring-1 ring-red-800/60"
-                            : entry.variant === "alert"
-                              ? "bg-amber-950/70 text-amber-100 ring-1 ring-amber-800/60"
-                              : entry.speaker === "system"
-                                ? "bg-slate-800/50 text-xs text-slate-400"
-                                : "bg-slate-800/90 text-slate-100"
-                      }`}
-                    >
-                      <span
-                        className={`font-semibold ${
+                  transcript.map((entry) => {
+                    const linkedBooking = entry.bookingId
+                      ? bookingsById[entry.bookingId] ?? entry.pendingBooking
+                      : entry.pendingBooking;
+                    return (
+                      <div
+                        key={entry.id}
+                        className={`rounded-xl p-3 text-sm ${
                           entry.speaker === "caller"
-                            ? "text-blue-300"
-                            : entry.speaker === "ai"
-                              ? "text-emerald-300"
-                              : "text-slate-400"
+                            ? "bg-blue-950/70 text-blue-100 ring-1 ring-blue-800/60"
+                            : entry.variant === "error"
+                              ? "bg-red-950/70 text-red-200 ring-1 ring-red-800/60"
+                              : entry.variant === "alert"
+                                ? "bg-amber-950/70 text-amber-100 ring-1 ring-amber-800/60"
+                                : entry.speaker === "system"
+                                  ? "bg-slate-800/50 text-xs text-slate-400"
+                                  : "bg-slate-800/90 text-slate-100"
                         }`}
                       >
-                        {entry.speaker === "caller"
-                          ? "Caller: "
-                          : entry.speaker === "ai"
-                            ? "ENQORA AI: "
-                            : ""}
-                      </span>
-                      <span>{entry.text}</span>
-                    </div>
-                  ))
+                        <span
+                          className={`font-semibold ${
+                            entry.speaker === "caller"
+                              ? "text-blue-300"
+                              : entry.speaker === "ai"
+                                ? "text-emerald-300"
+                                : "text-slate-400"
+                          }`}
+                        >
+                          {entry.speaker === "caller"
+                            ? "You: "
+                            : entry.speaker === "ai"
+                              ? "ENQORA AI: "
+                              : ""}
+                        </span>
+                        <span>{entry.text}</span>
+
+                        {linkedBooking && (
+                          <BookingStatusCard
+                            booking={linkedBooking}
+                            onOpenCheckout={onOpenCheckout}
+                            dark
+                          />
+                        )}
+                      </div>
+                    );
+                  })
                 )}
                 <div ref={transcriptEndRef} />
               </div>
             </div>
 
-            {/* Optional text fallback for simulating caller lines */}
             <form onSubmit={handleCallTextSubmit} className="flex items-center gap-2">
               <input
                 type="text"
                 value={callDraft}
                 onChange={(e) => setCallDraft(e.target.value)}
-                placeholder="Or type caller speech (e.g., Book 2 seats for 4 PM bungee)..."
+                placeholder="Or type your request (e.g., Book 2 seats for 4 PM bungee)..."
                 className="flex-1 rounded-xl border border-slate-700 bg-slate-900 px-3 py-2 text-xs text-white placeholder:text-slate-500 focus:border-blue-500 focus:outline-none"
               />
               <button
@@ -569,7 +741,7 @@ export function ChannelsPanel({
             <button
               type="button"
               disabled={isActionLoading}
-              onClick={handleStartAutoCall}
+              onClick={handleStartVoiceCall}
               className={`flex items-center justify-center gap-2 rounded-2xl px-4 py-3.5 text-sm font-bold text-white shadow-sm transition cursor-pointer disabled:opacity-60 ${
                 callPhase === "listening"
                   ? "bg-red-600 ring-2 ring-red-300 animate-pulse hover:bg-red-700"
@@ -578,7 +750,7 @@ export function ChannelsPanel({
             >
               <Mic className="h-5 w-5" />
               <span>
-                {callPhase === "listening" ? "Listening..." : "Start Auto-Call"}
+                {callPhase === "listening" ? "Listening..." : "Start Voice Call"}
               </span>
             </button>
 
